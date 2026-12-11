@@ -1,1 +1,38 @@
+"""All tunable settings in one place. Times are IST."""
+from datetime import timezone, timedelta
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+# ---- schedule ---------------------------------------------------------------
+REF_TIME = "09:25"                  # reference moment (Chartink "9:25 am" row)
+OPEN_TIME = "09:15"
+SNAP_TIMES = ["09:25:10", "09:45:00", "10:30:00"]   # whole-market snapshots
+CHARTINK_POLL_START = "09:26:00"    # row can appear late on the free plan
+CHARTINK_POLL_EVERY = 30            # seconds
+CHARTINK_DEADLINE = "10:15:00"      # give up after this
+TRACK_UNTIL = "10:45:00"            # per-minute order-book recording stops here
+TICK_EVERY = 60                     # seconds
+EOD_AFTER = "15:40:00"
+
+# ---- hard gates (a stock must pass ALL to be a candidate) -------------------
+# Starting values taken from only 2 clean days (9-10 Dec 2026). They are priors, not proof.
+GATES = dict(
+    min_price=20.0,
+    min_band_pct=20.0,        # only a 20% price band can reach +15-20%
+    min_gain=4.0,             # % vs previous close at 9:25
+    max_gain=12.0,            # already too extended above this
+    max_gap=3.0,              # big gap-ups were blow-offs (KOLTEPATIL)
+    max_vol_ratio=8.0,        # first-10-min volume / 20d avg daily volume; huge = climax
+    min_turnover_cr=0.4,      # must be tradeable
+    min_room_to_uc=8.0,       # % left to the upper circuit
+    min_ltp_vs_atp=0.0,       # price above day's average traded price
+    max_chase_since_ref=3.0,  # % already moved since 9:25 when the list arrives
+)
+MIN_SCORE = 30.0              # below this the answer is NO TRADE
+
+# soft score weights (max points per component)
+W = dict(vol=20, spike=10, clv=10, atp=8, bidask=8, base=12, breakout=12,
+         vdu=6, contraction=4, sector=6, catalyst=10, delivery=4, accel=4)
+
+TARGET_PCT = 5.0              # alert-only levels for the pick
+STOP_PCT = -2.5

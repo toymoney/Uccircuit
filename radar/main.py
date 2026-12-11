@@ -1,0 +1,322 @@
+"""Modes: morning (record + pick), eod (outcomes + review), check (connectivity self-test)."""
+import argparse, json, os, sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+import numpy as np
+import pandas as pd
+from . import chartink, events, universe, features, scoring, review
+from .config import *
+from .upstox import Upstox, TokenError
+from .util import now_ist, today_str, at, past, wait_until, day_dir, log, tg, tg_doc, git_sync
+import time as _t
+
+
+def save_csv(df, path):
+    df.to_csv(path, index=False, compression="gzip" if str(path).endswith(".gz") else None)
+
+
+def append_csv(path, rows):
+    if not rows:
+        return
+    df = pd.DataFrame(rows)
+    df.to_csv(path, mode="a", header=not os.path.exists(path), index=False)
+
+
+def market_open_today(up, eq_key="NSE_INDEX|Nifty 50"):
+    q = up.quotes([eq_key])
+    for v in q.values():
+        return today_str().replace("-", "") in str(v.get("ltt", "")).replace("-", "") or v["volume"] > 0 or v["ltp"] > 0 and v["chg_pct"] != 0
+    return False
+
+
+def assemble(sym, name, s1, now, dc, mc, ref_ts, sec, bhav, ev):
+    """Merge every direction into one flat record for a stock."""
+    f = dict(date=today_str(), symbol=sym, name=name)
+    src = now or s1 or {}
+    prev = (s1 or now or {}).get("prev_close", 0)
+    d = features.daily_features(dc, None) if dc is not None else {}
+    avg20 = d.get("avg_vol_20d", 0)
+    i = features.intraday_features(mc, ref_ts, avg20) if mc is not None else {}
+    ref_px = i.get("ref_px") or (s1 or {}).get("ltp", 0)
+    if dc is not None and ref_px:                      # recompute the ref-dependent daily fields
+        d = features.daily_features(dc, ref_px)
+    f.update(d); f.update(i)
+    f["ref_px"], f["prev_close"] = ref_px, prev
+    f["gain_925"] = round((ref_px / prev - 1) * 100, 2) if prev and ref_px else np.nan
+    f["gap_pct"] = (s1 or now or {}).get("gap_pct", np.nan)
+    uc = src.get("uc", 0)
+    f["band_pct"] = src.get("band_pct", 0)
+    f["room_to_uc_925"] = round((uc / ref_px - 1) * 100, 2) if uc and ref_px else None
+    f["has_quote"] = bool(s1 or now)
+    for k in ("atp", "buy_qty", "sell_qty", "ba_ratio", "bid5_qty", "ask5_qty", "bid5_orders", "ask5_orders",
+              "spread_pct", "ltp_vs_atp_pct"):
+        f[k if k != "ba_ratio" else "ba_ratio_925"] = (s1 or now or {}).get(k, np.nan)
+    f["turnover_cr"] = round(f.get("vol_first10", 0) * (f.get("vwap_925") or ref_px or 0) / 1e7, 3)
+    f["now_ltp"] = (now or {}).get("ltp", np.nan)
+    f["since_ref_pct"] = round((f["now_ltp"] / ref_px - 1) * 100, 2) if ref_px and now and now.get("ltp") else 0.0
+    f.update(sec); f.update(bhav or {}); f.update(ev or {})
+    return f
+
+
+def run_morning(up=None):
+    up = up or Upstox(os.getenv("UPSTOX_ACCESS_TOKEN", "").strip())
+    date, d = today_str(), day_dir()
+    if not up.check():
+        tg("RADAR: Upstox token invalid/expired - no data today. Refresh the UPSTOX_ACCESS_TOKEN secret.")
+        sys.exit(1)
+    eq_all, eq, idx = universe.split_instruments(up.instruments())
+    sym2key, sym2name = dict(zip(eq_all.symbol, eq_all.key)), dict(zip(eq_all.symbol, eq_all.name))
+    wait_until("09:16:30")
+    if not market_open_today(up):
+        tg(f"RADAR {date}: market looks closed (no live Nifty data). Nothing recorded.")
+        return
+    sector_map = universe.load_sector_map()
+    bhav = universe.load_bhav()
+    log(f"universe: {len(eq)} equities, {len(idx)} indices, sectors mapped: {len(sector_map)}, bhav: {len(bhav)}")
+
+    # ---- 1) whole-market snapshot at 9:25 (does not depend on Chartink) -----
+    wait_until(SNAP_TIMES[0])
+    s1 = universe.snapshot(up, eq, "0925")
+    save_csv(s1, d / "universe_0925.csv.gz")
+    save_csv(universe.snapshot(up, idx, "0925"), d / "indices_0925.csv")
+    b = universe.breadth(s1, "0925")
+    append_csv(d / "breadth.csv", [b])
+    sec1 = universe.sector_stats(s1, sector_map)
+    save_csv(sec1, d / "sectors_0925.csv")
+    git_sync(f"{date} 09:25 market snapshot")
+    s1_by_sym = s1.set_index("symbol").to_dict("index")
+
+    # ---- 2) Chartink 9:25 row (free plan: may arrive late) ------------------
+    res = chartink.poll_925(CHARTINK_POLL_START, CHARTINK_DEADLINE)
+    if not res:
+        tg(f"RADAR {date}: Chartink 9:25 row never appeared by {CHARTINK_DEADLINE}. Market data was still recorded.")
+        git_sync(f"{date} no chartink row")
+        return
+    syms, dropped = chartink.extract_symbols(res["bucket"])
+    valid = [s for s in syms if s in sym2key]
+    unmatched = [s for s in syms if s not in sym2key]
+    json.dump(dict(label=res["label"], found_at=res["found_at"], polls=res["polls"], parsed=syms, valid=valid,
+                   unmatched=unmatched, dropped_tokens=dropped, diag=res["diag"]), open(d / "chartink_list.json", "w"), indent=1)
+    json.dump(res["bucket"], open(d / "chartink_raw_bucket.json", "w"))
+    log(f"chartink: {len(valid)} valid of {len(syms)} parsed")
+
+    # ---- 3) every direction for each listed stock ---------------------------
+    ref_ts = at(REF_TIME)
+    today, y = now_ist().date(), (now_ist().date() - timedelta(days=1)).strftime("%Y-%m-%d")
+    frm = (today - timedelta(days=400)).strftime("%Y-%m-%d")
+
+    def fetch(sym):
+        k = sym2key[sym]
+        try:
+            dc = up.day_candles(k, frm, y)
+        except Exception:
+            dc = None
+        try:
+            mc = up.intraday_candles(k)
+        except Exception:
+            mc = None
+        return sym, dc, mc
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        candles = {s: (dc, mc) for s, dc, mc in ex.map(fetch, valid)}
+    ev_sum, ev_raw, ev_status = events.gather_all(valid, sym2name)
+    json.dump(ev_raw, open(d / "events_raw.json", "w"), default=str)
+    now_q = up.quotes([sym2key[s] for s in valid])
+    now_by_sym = {s: now_q.get(sym2key[s]) for s in valid}
+    sec_idx = sec1.set_index("sector").to_dict("index") if not sec1.empty else {}
+    rows = []
+    for s in valid:
+        dc, mc = candles[s]
+        sec_name = sector_map.get(s, "UNKNOWN")
+        sec = dict(sector=sec_name, sector_median_chg=sec_idx.get(sec_name, {}).get("median_chg", np.nan),
+                   sector_rank=sec_idx.get(sec_name, {}).get("rank", np.nan))
+        f = assemble(s, sym2name.get(s, ""), s1_by_sym.get(s), now_by_sym.get(s), dc, mc, ref_ts, sec, bhav.get(s), ev_sum.get(s))
+        e = scoring.evaluate(f)
+        rows.append({**f, **e, **{f"pt_{k}": v for k, v in e["parts"].items()}})
+    feat = pd.DataFrame(rows).drop(columns=["parts"]).sort_values(["passed", "score"], ascending=False)
+    save_csv(feat, d / "features_0925.csv")
+    best, ranked = scoring.pick(rows)
+    json.dump(dict(pick=best["symbol"] if best else None, ref_px=best["ref_px"] if best else None,
+                   now_px=best["now_ltp"] if best else None, ranked=[r["symbol"] for r in ranked[:5]]),
+              open(d / "pick.json", "w"))
+    tg(morning_message(res, valid, syms, unmatched, b, best, ranked, rows, ev_status))
+    git_sync(f"{date} chartink list + features")
+
+    # ---- 4) live per-minute order-book recording + alerts -------------------
+    track(up, d, valid, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_ts)
+    git_sync(f"{date} live tape")
+
+
+def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st):
+    L = [f"RADAR {today_str()} | Chartink 9:25 row found {res['found_at']} (poll #{res['polls']})",
+         f"List: {len(valid)} tracked ({len(parsed)} parsed, {len(unmatched)} unmatched)",
+         f"Market: {b['traded']} traded of {b['instruments']}, up {b['up']} / down {b['down']}, UC {b['at_uc']}, >=10% {b['ge10']}, 20%-band {b['band20']}",
+         f"Sources ok: news {st['news_ok']}/{st['n']}, NSE {st['nse_ok']}/{st['n']}", ""]
+    if best:
+        L += [f"PICK (experimental): {best['symbol']}  score {best['score']}",
+              f"9:25 px {best['ref_px']} | now {best['now_ltp']} ({best['since_ref_pct']:+.1f}% since) | gain at 9:25 {best['gain_925']}% | band {best['band_pct']}% | room to UC {best['room_to_uc_925']}%",
+              f"vol first10 {best['vol_ratio_925']}x avg-day | max 1-min spike {best['max_1m_ratio']}x | CLV {best['clv_925']} | LTP vs ATP {best['ltp_vs_atp_pct']}% | bid/ask {best['ba_ratio_925']}",
+              f"sector {best['sector']} (rank {best['sector_rank']}) | news: {best['headlines'] or 'none found'}",
+              f"alerts only: +{TARGET_PCT}% / {STOP_PCT}% from now-price"]
+        if len(ranked) > 1:
+            L.append("Next: " + ", ".join(f"{r['symbol']} {r['score']}" for r in ranked[1:4]))
+    else:
+        top = sorted(rows, key=lambda r: r["score"], reverse=True)[:3]
+        L.append("NO TRADE - nothing passed all gates with a good score.")
+        L += [f"  {r['symbol']} ({r['score']}): {r['fails'] or 'score below minimum'}" for r in top]
+    return "\n".join(L)
+
+
+def track(up, d, valid, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_ts):
+    avg = {s: (features.daily_features(candles[s][0], None).get("avg_vol_20d", 0) if candles[s][0] is not None else 0) for s in valid}
+    last_vol, fired, snaps_done = {}, set(), {SNAP_TIMES[0]}
+    entry = best["now_ltp"] if best else None
+    while True:
+        q = up.quotes([sym2key[s] for s in valid])
+        rows, ts = [], now_ist().strftime("%H:%M:%S")
+        for s in valid:
+            r = q.get(sym2key[s])
+            if not r:
+                continue
+            dv = r["volume"] - last_vol.get(s, r["volume"])
+            last_vol[s] = r["volume"]
+            base = avg[s] / 375 if avg[s] else np.nan
+            rows.append(dict(ts=ts, symbol=s, ltp=r["ltp"], chg_pct=r["chg_pct"], volume=r["volume"], vol_delta_1m=dv,
+                             vol_delta_x_avgmin=round(dv / base, 1) if base else np.nan, atp=r["atp"], ltp_vs_atp_pct=r["ltp_vs_atp_pct"],
+                             buy_qty=r["buy_qty"], sell_qty=r["sell_qty"], ba_ratio=r["ba_ratio"], b1p=r["b1p"], b1q=r["b1q"],
+                             a1p=r["a1p"], a1q=r["a1q"], bid5_qty=r["bid5_qty"], ask5_qty=r["ask5_qty"],
+                             bid5_orders=r["bid5_orders"], ask5_orders=r["ask5_orders"], high=r["high"], low=r["low"], at_uc=r["at_uc"]))
+            if r["at_uc"] and ("uc", s) not in fired:
+                fired.add(("uc", s)); tg(f"UC LOCKED: {s} at {r['ltp']} ({r['chg_pct']}%) {ts}")
+            if best and s == best["symbol"] and entry:
+                mv = (r["ltp"] / entry - 1) * 100
+                if mv >= TARGET_PCT and "t" not in fired:
+                    fired.add("t"); tg(f"PICK {s}: +{mv:.1f}% from alert price ({r['ltp']})")
+                if mv <= STOP_PCT and "s" not in fired:
+                    fired.add("s"); tg(f"PICK {s}: {mv:.1f}% - stop level touched ({r['ltp']})")
+        append_csv(d / "watch_ticks.csv", rows)
+        for t in SNAP_TIMES[1:]:
+            if t not in snaps_done and past(t):
+                snaps_done.add(t)
+                lab = t[:5].replace(":", "")
+                sn = universe.snapshot(up, eq, lab)
+                save_csv(sn, d / f"universe_{lab}.csv.gz")
+                append_csv(d / "breadth.csv", [universe.breadth(sn, lab)])
+                save_csv(universe.sector_stats(sn, sector_map), d / f"sectors_{lab}.csv")
+        if os.getenv("RADAR_SIM") == "1" or past(TRACK_UNTIL):
+            break
+        _t.sleep(TICK_EVERY)
+
+
+def run_eod(up=None):
+    up = up or Upstox(os.getenv("UPSTOX_ACCESS_TOKEN", "").strip())
+    date, d = today_str(), day_dir()
+    if not up.check():
+        tg("RADAR EOD: Upstox token invalid - cannot compute outcomes."); sys.exit(1)
+    eq_all, eq, _ = universe.split_instruments(up.instruments())
+    sym2key = dict(zip(eq_all.symbol, eq_all.key))
+    sn = universe.snapshot(up, eq, "eod")
+    if sn.empty or (sn["volume"] > 0).sum() < 100:
+        tg(f"RADAR EOD {date}: market looked closed / no data."); return
+    save_csv(sn, d / "universe_eod.csv.gz")
+    b = universe.breadth(sn, "eod"); append_csv(d / "breadth.csv", [b])
+    sn["hi_vs_prev"] = ((sn["high"] / sn["prev_close"] - 1) * 100).round(2)
+    cl = json.load(open(d / "chartink_list.json")) if (d / "chartink_list.json").exists() else {"valid": []}
+    listed = set(cl["valid"])
+    big = sn[(sn["hi_vs_prev"] >= 15) & (sn["volume"] > 0)].copy()
+    big["in_chartink"] = big["symbol"].isin(listed)
+    save_csv(big[["symbol", "prev_close", "high", "ltp", "hi_vs_prev", "chg_pct", "at_uc", "band_pct", "turnover_cr", "in_chartink"]], d / "market_movers_15pct.csv")
+    L = [f"RADAR EOD {date}",
+         f"Market: {b['traded']} traded of {b['instruments']}; UC {b['at_uc']}; high>=15%: {len(big)} stocks; Chartink list had {len(listed)} names",
+         f"Scanner recall: {int(big['in_chartink'].sum())}/{len(big)} of the >=15% movers were on your 9:25 list"]
+    miss = big[~big["in_chartink"]].sort_values("hi_vs_prev", ascending=False).head(6)
+    if len(miss):
+        L.append("Missed by list: " + ", ".join(f"{r.symbol} +{r.hi_vs_prev}%" for r in miss.itertuples()))
+    fp = d / "features_0925.csv"
+    if fp.exists():
+        feat = pd.read_csv(fp)
+        ref_ts = at(REF_TIME)
+        (d / "candles").mkdir(exist_ok=True)
+        out, snap = [], sn.set_index("symbol")
+        for r in feat.itertuples():
+            try:
+                mc = up.intraday_candles(sym2key[r.symbol])
+                save_csv(mc, d / "candles" / f"{r.symbol}_1m.csv")
+                uc = float(snap.loc[r.symbol, "uc"]) if r.symbol in snap.index else 0
+                o = review.candle_outcome(mc, ref_ts, r.ref_px, r.prev_close, uc)
+            except Exception:
+                o = {}
+            out.append({"symbol": r.symbol, **o})
+        oc = pd.DataFrame(out)
+        full = feat.merge(oc, on="symbol", how="left")
+        full["y15"] = (full["hi_vs_prev"] >= 15).astype(int)
+        full["y_uc"] = full["hit_uc"].fillna(False).astype(int)
+        full["y10_tradable"] = (full["hi_vs_ref"] >= 10).astype(int)
+        save_csv(full, d / "outcomes.csv")
+        mp = "data/master_features.csv"
+        old = pd.read_csv(mp) if os.path.exists(mp) else pd.DataFrame()
+        m = pd.concat([old[old["date"] != date] if len(old) else old, full], ignore_index=True)
+        m.to_csv(mp, index=False)
+        winners = full[full["y15"] == 1].sort_values("hi_vs_prev", ascending=False)
+        L.append(f"Your list: {len(full)} tracked, {len(winners)} reached +15% from prev close, {int(full['y_uc'].sum())} hit UC")
+        for r in winners.itertuples():
+            L.append(f"  {r.symbol}: high +{r.hi_vs_prev}% (from 9:25: +{r.hi_vs_ref}% at {r.time_of_high}) | gates: {'PASSED' if r.passed else r.fails} | score {r.score}")
+        pk = json.load(open(d / "pick.json")) if (d / "pick.json").exists() else {}
+        if pk.get("pick"):
+            x = full[full["symbol"] == pk["pick"]].iloc[0]
+            L.append(f"Our pick {pk['pick']}: from 9:25 high {x['hi_vs_ref']:+}% close {x['close_vs_ref']:+}% (dip before high {x['max_dip_before_high']}%)")
+        else:
+            L.append("Our pick: NO TRADE today")
+        txt, tab = review.lift(m)
+        L.append(txt)
+        if tab is not None:
+            save_csv(tab, d / "feature_lift.csv")
+    tg("\n".join(L))
+    tg_doc(d / "outcomes.csv", f"outcomes {date}")
+    tg_doc(d / "market_movers_15pct.csv", f"market-wide >=15% movers {date}")
+    git_sync(f"{date} EOD review")
+
+
+def run_check(up=None):
+    up = up or Upstox(os.getenv("UPSTOX_ACCESS_TOKEN", "").strip())
+    L, ok = [], lambda b: "OK " if b else "FAIL"
+    try:
+        t = up.check(); L.append(f"{ok(t)} Upstox token / quotes")
+        eq_all, eq, idx = universe.split_instruments(up.instruments())
+        L.append(f"{ok(len(eq) > 1500)} instruments: {len(eq)} equities, {len(idx)} indices")
+        q = up.quotes(eq["key"].head(5).tolist())
+        for k, v in list(q.items())[:3]:
+            L.append(f"   {k}: ltp {v['ltp']} prev(net_change) {v['prev_close']} ohlc.close {v['ohlc_close']} uc {v['uc']} band {v['band_pct']}% atp {v['atp']} depth_b1 {v['b1q']}")
+        k0 = eq["key"].iloc[0]
+        mc = up.intraday_candles(k0); L.append(f"{ok(True)} 1-min candles: {len(mc)} rows today")
+        dc = up.day_candles(k0, (now_ist().date() - timedelta(days=30)).strftime("%Y-%m-%d"), now_ist().strftime("%Y-%m-%d")); L.append(f"{ok(len(dc) > 5)} daily candles: {len(dc)} rows")
+    except Exception as e:
+        L.append(f"FAIL Upstox: {e}")
+    try:
+        sm = universe.load_sector_map(); L.append(f"{ok(len(sm) > 100)} sector map: {len(sm)} symbols")
+    except Exception as e:
+        L.append(f"FAIL sector map: {e}")
+    try:
+        bh = universe.load_bhav(2); L.append(f"{ok(len(bh) > 100)} NSE bhavcopy delivery data: {len(bh)} symbols")
+    except Exception as e:
+        L.append(f"FAIL bhavcopy: {e}")
+    try:
+        s, r, st = events.gather_all(["RELIANCE"], {"RELIANCE": "Reliance Industries"}); L.append(f"news {ok(st['news_ok'] == 1)}  NSE announcements {ok(st['nse_ok'] == 1)}")
+    except Exception as e:
+        L.append(f"FAIL events: {e}")
+    try:
+        os.environ.setdefault("CHARTINK_URL", "")
+        res = chartink.fetch_925()
+        L.append(f"Chartink backtest: payloads {res['diag']['n_payloads']}, latest rows seen {res['diag']['labels_seen'][-3:]}, today's 9:25 row: {'found' if res['label'] else 'not there (normal before ~9:30)'}")
+        if res["label"]:
+            syms, drop = chartink.extract_symbols(res["bucket"]); L.append(f"   parsed {len(syms)} symbols, dropped tokens {drop[:8]}")
+    except Exception as e:
+        L.append(f"FAIL Chartink: {e}")
+    tg("RADAR self-test\n" + "\n".join(L))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["morning", "eod", "check"], default="morning")
+    a = ap.parse_args()
+    {"morning": run_morning, "eod": run_eod, "check": run_check}[a.mode]()

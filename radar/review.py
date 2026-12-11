@@ -1,0 +1,58 @@
+"""End-of-day outcomes + which recorded features actually separate big movers."""
+import numpy as np
+import pandas as pd
+
+
+def candle_outcome(mc, ref_ts, ref_px, prev_close, uc):
+    a = mc[mc["ts"] >= ref_ts]
+    if a.empty or not ref_px:
+        return {}
+    hi = float(a["high"].max())
+    t_hi = a.loc[a["high"].idxmax(), "ts"]
+    out = dict(hi_vs_ref=round((hi / ref_px - 1) * 100, 2), hi_vs_prev=round((hi / prev_close - 1) * 100, 2),
+               close_vs_ref=round((float(mc["close"].iloc[-1]) / ref_px - 1) * 100, 2),
+               close_vs_prev=round((float(mc["close"].iloc[-1]) / prev_close - 1) * 100, 2),
+               time_of_high=t_hi.strftime("%H:%M"),
+               max_dip_before_high=round((float(a[a["ts"] <= t_hi]["low"].min()) / ref_px - 1) * 100, 2),
+               hit_uc=bool(uc > 0 and hi >= uc - 0.01))
+    for x in (5, 10, 15):
+        hit = a[a["high"] >= ref_px * (1 + x / 100)]
+        out[f"t_plus{x}"] = hit["ts"].iloc[0].strftime("%H:%M") if not hit.empty else ""
+    return out
+
+
+def auc(pos, neg):
+    """P(random winner has a higher value than random non-winner); 0.5 = no information."""
+    pos, neg = np.asarray(pos, float), np.asarray(neg, float)
+    pos, neg = pos[~np.isnan(pos)], neg[~np.isnan(neg)]
+    if len(pos) == 0 or len(neg) == 0:
+        return np.nan
+    allv = np.concatenate([pos, neg])
+    ranks = pd.Series(allv).rank().to_numpy()
+    return float((ranks[:len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
+
+
+FEATS = ["gain_925", "gap_pct", "vol_ratio_925", "max_1m_ratio", "spike_vs_median", "n_spike_min", "clv_925",
+         "ltp_vs_atp_pct", "ba_ratio_925", "ref_vs_vwap_pct", "accel", "green_share", "ret_5d", "ret_20d",
+         "dist_52w_high_pct", "vdu_ratio", "contraction", "atr20_pct", "avg_turnover_cr", "turnover_cr",
+         "band_pct", "deliv_prev", "catalyst_score", "sector_median_chg", "big_moves_60d", "room_to_uc_925"]
+
+
+def lift(master, label="y15", min_pos=5):
+    """Needs a few winners before it says anything. Returns (text, table)."""
+    m = master.dropna(subset=[label])
+    pos_n = int(m[label].sum())
+    if pos_n < min_pos:
+        return f"Feature lift: only {pos_n}/{min_pos} winners recorded so far - not enough to judge any feature.", None
+    rows = []
+    for f in FEATS:
+        if f in m.columns:
+            a = auc(m.loc[m[label] == 1, f], m.loc[m[label] == 0, f])
+            if not np.isnan(a):
+                rows.append((f, round(a, 2), round(float(m.loc[m[label] == 1, f].median()), 2),
+                             round(float(m.loc[m[label] == 0, f].median()), 2)))
+    t = pd.DataFrame(rows, columns=["feature", "auc", "winner_median", "others_median"])
+    t["edge"] = (t["auc"] - 0.5).abs()
+    t = t.sort_values("edge", ascending=False).drop(columns="edge")
+    top = ", ".join(f"{r.feature} AUC {r.auc}" for r in t.head(5).itertuples())
+    return f"Feature lift ({pos_n} winners / {len(m)} stocks, AUC 0.5 = useless): {top}", t
