@@ -1,0 +1,295 @@
+{
+ "label": "11-12-2026 09:25 AM IST",
+ "found_at": "10:07:27",
+ "polls": 1,
+ "parsed": [
+  "SANOFI",
+  "GMMPFAUDLR",
+  "ARIHANTSUP",
+  "BLISSGVS",
+  "ORICONENT",
+  "KALYANIFRG",
+  "STEELCAS",
+  "MODINATUR",
+  "APCOTEXIND",
+  "HESTERBIO",
+  "MIRZAINT",
+  "ALICON",
+  "ORCHASP",
+  "CERA",
+  "RKFORGE",
+  "NELCAST",
+  "GULFOILLUB",
+  "QUICKHEAL",
+  "HPL",
+  "SAKSOFT",
+  "SHRIPISTON",
+  "DPWIRES",
+  "SRD",
+  "RBA",
+  "EMUDHRA",
+  "IDEAFORGE",
+  "AZAD",
+  "AKUMS",
+  "STYLEBAAZA",
+  "KROSS",
+  "ROSSTECH",
+  "AGARWALEYE",
+  "MEIL",
+  "EUROPRATIK",
+  "SHADOWFAX",
+  "TRANSPORTATION",
+  "KWIL",
+  "CMRGREEN",
+  "VOGL",
+  "MOLBIO",
+  "BLEL",
+  "SYMBIOTEC"
+ ],
+ "valid": [
+  "SANOFI",
+  "GMMPFAUDLR",
+  "ARIHANTSUP",
+  "BLISSGVS",
+  "ORICONENT",
+  "KALYANIFRG",
+  "STEELCAS",
+  "MODINATUR",
+  "APCOTEXIND",
+  "HESTERBIO",
+  "MIRZAINT",
+  "ALICON",
+  "ORCHASP",
+  "CERA",
+  "RKFORGE",
+  "NELCAST",
+  "GULFOILLUB",
+  "QUICKHEAL",
+  "HPL",
+  "SAKSOFT",
+  "SHRIPISTON",
+  "DPWIRES",
+  "SRD",
+  "RBA",
+  "EMUDHRA",
+  "IDEAFORGE",
+  "AZAD",
+  "AKUMS",
+  "STYLEBAAZA",
+  "KROSS",
+  "ROSSTECH",
+  "AGARWALEYE",
+  "MEIL",
+  "EUROPRATIK",
+  "SHADOWFAX",
+  "KWIL",
+  "CMRGREEN",
+  "VOGL",
+  "MOLBIO",
+  "BLEL",
+  "SYMBIOTEC"
+ ],
+ "unmatched": [
+  "TRANSPORTATION"
+ ],
+ "dropped_tokens": [
+  "MIDCAP",
+  "HEALTHCARE",
+  "INDUSTRIALS",
+  "SMALLCAP",
+  "REALTY",
+  "SERVICES",
+  "CASTINGS, FORGINGS & FASTENERS",
+  "FMCG",
+  "CHEMICALS",
+  "CONSUMER DISCRETIONARY",
+  "I.T",
+  "BUILDING MATERIALS",
+  "AUTO",
+  "METALS & MINING",
+  "AEROSPACE & DEFENCE",
+  "MISCELLANEOUS",
+  "ENERGY"
+ ],
+ "meta": {
+  "SANOFI": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "GMMPFAUDLR": {
+   "cap": "Midcap",
+   "sector": "Industrials"
+  },
+  "ARIHANTSUP": {
+   "cap": "Smallcap",
+   "sector": "Realty"
+  },
+  "BLISSGVS": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "ORICONENT": {
+   "cap": "Smallcap",
+   "sector": "Services"
+  },
+  "KALYANIFRG": {
+   "cap": "Smallcap",
+   "sector": "Castings, Forgings & Fasteners"
+  },
+  "STEELCAS": {
+   "cap": "Smallcap",
+   "sector": "Castings, Forgings & Fasteners"
+  },
+  "MODINATUR": {
+   "cap": "Smallcap",
+   "sector": "FMCG"
+  },
+  "APCOTEXIND": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "HESTERBIO": {
+   "cap": "Smallcap",
+   "sector": "Healthcare"
+  },
+  "MIRZAINT": {
+   "cap": "Smallcap",
+   "sector": "Consumer Discretionary"
+  },
+  "ALICON": {
+   "cap": "Smallcap",
+   "sector": "Castings, Forgings & Fasteners"
+  },
+  "ORCHASP": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  },
+  "CERA": {
+   "cap": "Midcap",
+   "sector": "Building Materials"
+  },
+  "RKFORGE": {
+   "cap": "Midcap",
+   "sector": "Castings, Forgings & Fasteners"
+  },
+  "NELCAST": {
+   "cap": "Smallcap",
+   "sector": "Castings, Forgings & Fasteners"
+  },
+  "GULFOILLUB": {
+   "cap": "Midcap",
+   "sector": "Chemicals"
+  },
+  "QUICKHEAL": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  },
+  "HPL": {
+   "cap": "Smallcap",
+   "sector": "Industrials"
+  },
+  "SAKSOFT": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  },
+  "SHRIPISTON": {
+   "cap": "Midcap",
+   "sector": "Auto"
+  },
+  "DPWIRES": {
+   "cap": "Smallcap",
+   "sector": "Metals & Mining"
+  },
+  "SRD": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "RBA": {
+   "cap": "Midcap",
+   "sector": "Consumer Discretionary"
+  },
+  "EMUDHRA": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  },
+  "IDEAFORGE": {
+   "cap": "Smallcap",
+   "sector": "Aerospace & Defence"
+  },
+  "AZAD": {
+   "cap": "Midcap",
+   "sector": "Aerospace & Defence"
+  },
+  "AKUMS": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "STYLEBAAZA": {
+   "cap": "Smallcap",
+   "sector": "Consumer Discretionary"
+  },
+  "KROSS": {
+   "cap": "Smallcap",
+   "sector": "Auto"
+  },
+  "ROSSTECH": {
+   "cap": "Midcap",
+   "sector": "Aerospace & Defence"
+  },
+  "AGARWALEYE": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "MEIL": {
+   "cap": "Smallcap",
+   "sector": "Industrials"
+  },
+  "EUROPRATIK": {
+   "cap": "Smallcap",
+   "sector": "Building Materials"
+  },
+  "SHADOWFAX": {
+   "cap": "Midcap",
+   "sector": "Transportation"
+  },
+  "KWIL": {
+   "cap": "Midcap",
+   "sector": "FMCG"
+  },
+  "CMRGREEN": {
+   "cap": "Smallcap",
+   "sector": "Miscellaneous"
+  },
+  "VOGL": {
+   "cap": "Midcap",
+   "sector": "Energy"
+  },
+  "MOLBIO": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "BLEL": {
+   "cap": "Smallcap",
+   "sector": "Metals & Mining"
+  },
+  "SYMBIOTEC": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  }
+ },
+ "diag": {
+  "n_payloads": 2,
+  "urls": [
+   "https://chartink.com/screener/process",
+   "https://chartink.com/backtest/process"
+  ],
+  "labels_seen": [
+   "2026-12-10 15:15",
+   "2026-12-10 15:20",
+   "2026-12-10 15:25",
+   "2026-12-11 09:15",
+   "2026-12-11 09:20",
+   "2026-12-11 09:25"
+  ]
+ }
+}
