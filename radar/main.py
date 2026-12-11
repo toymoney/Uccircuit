@@ -82,35 +82,50 @@ def run_morning(up=None):
     bhav = universe.load_bhav()
     log(f"universe: {len(eq)} equities, {len(idx)} indices, sectors mapped: {len(sector_map)}, bhav: {len(bhav)}")
 
-    # ---- 1) whole-market snapshot at 9:25 (does not depend on Chartink) -----
-    for t in SNAP_TIMES[:2]:                      # 09:25:10 (before the trigger candle) and 09:30:10 (reference state)
+    # ---- 1) whole-market snapshots at the three bar closes (independent of Chartink) ----
+    snaps = {}
+    for t in SNAP_TIMES[:3]:                      # 09:20:10, 09:25:10, 09:30:10 (= reference state)
         wait_until(t)
         lab = t[:5].replace(":", "")
-        s1 = universe.snapshot(up, eq, lab)
+        s1 = snaps[lab] = universe.snapshot(up, eq, lab)
         save_csv(s1, d / f"universe_{lab}.csv.gz")
         save_csv(universe.snapshot(up, idx, lab), d / f"indices_{lab}.csv")
         b = universe.breadth(s1, lab)
         append_csv(d / "breadth.csv", [b])
         sec1 = universe.sector_stats(s1, sector_map)
         save_csv(sec1, d / f"sectors_{lab}.csv")
-    git_sync(f"{date} market snapshots")
     s1_by_sym = s1.set_index("symbol").to_dict("index")
+    rep = universe.replica_scan(snaps, bhav, REPLICA_MIN_VOL) if len(snaps) == 3 else pd.DataFrame(columns=["symbol", "passed", "rise3", "vol_ratio"])
+    save_csv(rep[rep["rise3"]], d / "replica_scan_0930.csv")
+    rep_pass = rep[rep["passed"]].sort_values("vol_ratio", ascending=False)
+    rep_syms = [x for x in rep_pass["symbol"] if x in sym2key]
+    git_sync(f"{date} market snapshots")
 
     # ---- 2) Chartink 9:25 row (free plan: may arrive late) ------------------
     res = chartink.poll_925(CHARTINK_POLL_START, CHARTINK_DEADLINE)
-    if not res:
-        tg(f"RADAR {date}: Chartink 9:25 row never appeared by {CHARTINK_DEADLINE}. Market data was still recorded.")
-        git_sync(f"{date} no chartink row")
+    fallback = res is None
+    if fallback and not rep_syms:
+        tg(f"RADAR {date}: Chartink 9:25 row not there by {CHARTINK_DEADLINE} and our own scan found nothing. Market data recorded; EOD will retry Chartink.")
+        git_sync(f"{date} no list")
         return
-    syms, dropped = chartink.extract_symbols(res["bucket"])
-    valid = [s for s in syms if s in sym2key]
-    unmatched = [s for s in syms if s not in sym2key]
-    json.dump(dict(label=res["label"], found_at=res["found_at"], polls=res["polls"], parsed=syms, valid=valid,
-                   unmatched=unmatched, dropped_tokens=dropped, diag=res["diag"]), open(d / "chartink_list.json", "w"), indent=1)
-    json.dump(res["bucket"], open(d / "chartink_raw_bucket.json", "w"))
-    log(f"chartink: {len(valid)} valid of {len(syms)} parsed")
+    if res:
+        syms, dropped = chartink.extract_symbols(res["bucket"])
+        valid = [s for s in syms if s in sym2key]
+        unmatched = [s for s in syms if s not in sym2key]
+        ck_meta = chartink.extract_meta(res["bucket"], valid)
+        json.dump(dict(label=res["label"], found_at=res["found_at"], polls=res["polls"], parsed=syms, valid=valid, unmatched=unmatched,
+                       dropped_tokens=dropped, meta=ck_meta, diag=res["diag"]), open(d / "chartink_list.json", "w"), indent=1)
+        json.dump(res["bucket"], open(d / "chartink_raw_bucket.json", "w"))
+    else:
+        syms, valid, unmatched, ck_meta = [], [], [], {}
+        res = dict(found_at="NOT FOUND - using own scan", polls=0)
+    extras = [x for x in rep_syms if x not in valid][: (REPLICA_FALLBACK_N if fallback else REPLICA_EXTRA_N)]
+    watch = valid + extras
+    src = {x: ("both" if x in set(rep_syms) else "chartink") for x in valid}
+    src.update({x: "replica" for x in extras})
+    log(f"chartink: {len(valid)} valid of {len(syms)} parsed; own scan: {len(rep_syms)} pass; tracking {len(watch)}")
 
-    # ---- 3) every direction for each listed stock ---------------------------
+    # ---- 3) every direction for each tracked stock --------------------------
     ref_ts = at(REF_TIME)
     today, y = now_ist().date(), (now_ist().date() - timedelta(days=1)).strftime("%Y-%m-%d")
     frm = (today - timedelta(days=400)).strftime("%Y-%m-%d")
@@ -128,40 +143,53 @@ def run_morning(up=None):
         return sym, dc, mc
 
     with ThreadPoolExecutor(max_workers=6) as ex:
-        candles = {s: (dc, mc) for s, dc, mc in ex.map(fetch, valid)}
-    ev_sum, ev_raw, ev_status = events.gather_all(valid, sym2name)
+        candles = {s: (dc, mc) for s, dc, mc in ex.map(fetch, watch)}
+    ev_sum, ev_raw, ev_status = events.gather_all(watch, sym2name)
     json.dump(ev_raw, open(d / "events_raw.json", "w"), default=str)
-    now_q = up.quotes([sym2key[s] for s in valid])
-    now_by_sym = {s: now_q.get(sym2key[s]) for s in valid}
+    now_q = up.quotes([sym2key[s] for s in watch])
+    now_by_sym = {s: now_q.get(sym2key[s]) for s in watch}
     sec_idx = sec1.set_index("sector").to_dict("index") if not sec1.empty else {}
     rows = []
-    for s in valid:
+    for s in watch:
         dc, mc = candles[s]
-        sec_name = sector_map.get(s, "UNKNOWN")  # NSE industry fills the gaps in assemble()
-        sec = dict(sector=sec_name, sector_median_chg=sec_idx.get(sec_name, {}).get("median_chg", np.nan),
+        sec_name = sector_map.get(s) or (ck_meta.get(s) or {}).get("sector") or "UNKNOWN"
+        sec = dict(sector=sec_name, ck_sector=(ck_meta.get(s) or {}).get("sector", ""), ck_cap=(ck_meta.get(s) or {}).get("cap", ""),
+                   sector_median_chg=sec_idx.get(sec_name, {}).get("median_chg", np.nan),
                    sector_rank=sec_idx.get(sec_name, {}).get("rank", np.nan))
         f = assemble(s, sym2name.get(s, ""), s1_by_sym.get(s), now_by_sym.get(s), dc, mc, ref_ts, sec, bhav.get(s), ev_sum.get(s))
+        f["source"], f["eligible"] = src[s], bool(src[s] != "replica" or fallback)
         e = scoring.evaluate(f)
         rows.append({**f, **e, **{f"pt_{k}": v for k, v in e["parts"].items()}})
-    feat = pd.DataFrame(rows).drop(columns=["parts"]).sort_values(["passed", "score"], ascending=False)
+    feat = pd.DataFrame(rows).drop(columns=["parts"])
+    feat["list_sector_n"] = feat.groupby("ck_sector")["symbol"].transform("count").where(feat["ck_sector"] != "", np.nan)
+    for r, n in zip(rows, feat["list_sector_n"]):
+        r["list_sector_n"] = n
+    feat = feat.sort_values(["passed", "score"], ascending=False)
     save_csv(feat, d / "features_0925.csv")
-    best, ranked = scoring.pick(rows)
+    best, ranked = scoring.pick([r for r in rows if r["eligible"]])
     json.dump(dict(pick=best["symbol"] if best else None, ref_px=best["ref_px"] if best else None,
-                   now_px=best["now_ltp"] if best else None, ranked=[r["symbol"] for r in ranked[:5]]),
+                   now_px=best["now_ltp"] if best else None, ranked=[r["symbol"] for r in ranked[:5]], fallback=fallback),
               open(d / "pick.json", "w"))
-    tg(morning_message(res, valid, syms, unmatched, b, best, ranked, rows, ev_status))
-    git_sync(f"{date} chartink list + features")
+    tg(morning_message(res, valid, syms, unmatched, b, best, ranked, rows, ev_status, rep_syms, fallback, ck_meta))
+    git_sync(f"{date} list + features")
 
     # ---- 4) live per-minute order-book recording + alerts -------------------
-    track(up, d, valid, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_ts)
+    track(up, d, watch, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_ts)
     git_sync(f"{date} live tape")
 
 
-def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st):
-    L = [f"RADAR {today_str()} | Chartink 9:25 row found {res['found_at']} (poll #{res['polls']})",
-         f"List: {len(valid)} tracked ({len(parsed)} parsed, {len(unmatched)} unmatched)",
+def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, rep_syms=(), fallback=False, ck_meta=None):
+    ov = len(set(valid) & set(rep_syms))
+    cl = {}
+    for v in (ck_meta or {}).values():
+        if v.get("sector"):
+            cl[v["sector"]] = cl.get(v["sector"], 0) + 1
+    theme = ", ".join(f"{k} {n}" for k, n in sorted(cl.items(), key=lambda kv: -kv[1])[:3])
+    L = [f"RADAR {today_str()} | Chartink 9:25 row (the 9:25-9:30 candle): {res['found_at']}" + (f" (poll #{res['polls']})" if res.get("polls") else ""),
+         f"Chartink list {len(valid)} ({len(parsed)} parsed, {len(unmatched)} unmatched) | own scan {len(rep_syms)} | overlap {ov}" + ("  ** FALLBACK: picking from own scan **" if fallback else ""),
+         f"Themes in list: {theme or 'n/a'}",
          f"Market: {b['traded']} traded of {b['instruments']}, up {b['up']} / down {b['down']}, UC {b['at_uc']}, >=10% {b['ge10']}, 20%-band {b['band20']}",
-         f"Sources ok: news {st['news_ok']}/{st['n']}, NSE filings {st['nse_ok']}/{st['n']}, NSE quote {st.get('nsq_ok', 0)}/{st['n']}", ""]
+         f"Sources ok: news {st['news_ok']}/{st['n']}, NSE filings {st['nse_ok']}/{st['n']}, NSE quote {st.get('nsq_ok', 0)}/{st['n']}" + (f" ({st['nsq_err'][0]})" if st.get("nsq_err") else ""), ""]
     if best:
         L += [f"PICK (experimental): {best['symbol']}  score {best['score']}",
               f"{REF_TIME} px {best['ref_px']} | now {best['now_ltp']} ({best['since_ref_pct']:+.1f}% since) | gain at {REF_TIME} {best['gain_925']}% | band {best['band_pct']}% | room to UC {best['room_to_uc_925']}%",
@@ -179,7 +207,7 @@ def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st):
 
 def track(up, d, valid, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_ts):
     avg = {s: (features.daily_features(candles[s][0], None).get("avg_vol_20d", 0) if candles[s][0] is not None else 0) for s in valid}
-    last_vol, fired, snaps_done = {}, set(), set(SNAP_TIMES[:2])
+    last_vol, fired, snaps_done = {}, set(), set(SNAP_TIMES[:3])
     entry = best["now_ltp"] if best else None
     while True:
         q = up.quotes([sym2key[s] for s in valid])
@@ -205,7 +233,7 @@ def track(up, d, valid, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_t
                 if mv <= STOP_PCT and "s" not in fired:
                     fired.add("s"); tg(f"PICK {s}: {mv:.1f}% - stop level touched ({r['ltp']})")
         append_csv(d / "watch_ticks.csv", rows)
-        for t in SNAP_TIMES[2:]:
+        for t in SNAP_TIMES[3:]:
             if t not in snaps_done and past(t):
                 snaps_done.add(t)
                 lab = t[:5].replace(":", "")
@@ -232,6 +260,18 @@ def run_eod(up=None):
     b = universe.breadth(sn, "eod"); append_csv(d / "breadth.csv", [b])
     sn["hi_vs_prev"] = ((sn["high"] / sn["prev_close"] - 1) * 100).round(2)
     cl = json.load(open(d / "chartink_list.json")) if (d / "chartink_list.json").exists() else {"valid": []}
+    if not cl["valid"] and os.getenv("CHARTINK_URL"):          # row came after our deadline: fetch it now for the record
+        try:
+            late = chartink.fetch_925()
+            if late["label"]:
+                ls, ld = chartink.extract_symbols(late["bucket"])
+                lv = [x for x in ls if x in sym2key]
+                cl = dict(label=late["label"], found_at="EOD", valid=lv, parsed=ls, unmatched=[x for x in ls if x not in sym2key],
+                          dropped_tokens=ld, meta=chartink.extract_meta(late["bucket"], lv))
+                json.dump(cl, open(d / "chartink_list.json", "w"), indent=1)
+                json.dump(late["bucket"], open(d / "chartink_raw_bucket.json", "w"))
+        except Exception as e:
+            log(f"late chartink fetch failed: {e}")
     listed = set(cl["valid"])
     big = sn[(sn["hi_vs_prev"] >= 15) & (sn["volume"] > 0)].copy()
     big["in_chartink"] = big["symbol"].isin(listed)
@@ -251,6 +291,8 @@ def run_eod(up=None):
         for r in feat.itertuples():
             try:
                 mc = up.intraday_candles(sym2key[r.symbol])
+                if mc.empty:
+                    mc = up.hist_candles(sym2key[r.symbol], "1minute", today_str(), today_str())
                 save_csv(mc, d / "candles" / f"{r.symbol}_1m.csv")
                 uc = float(snap.loc[r.symbol, "uc"]) if r.symbol in snap.index else 0
                 o = review.candle_outcome(mc, ref_ts, r.ref_px, r.prev_close, uc)
@@ -268,7 +310,9 @@ def run_eod(up=None):
         m = pd.concat([old[old["date"] != date] if len(old) else old, full], ignore_index=True)
         m.to_csv(mp, index=False)
         winners = full[full["y15"] == 1].sort_values("hi_vs_prev", ascending=False)
-        L.append(f"Your list: {len(full)} tracked, {len(winners)} reached +15% from prev close, {int(full['y_uc'].sum())} hit UC")
+        ck = full[full["source"].isin(["chartink", "both"])]
+        ex = full[full["source"] == "replica"]
+        L.append(f"Chartink names: {len(ck)} tracked, {int(ck['y15'].sum())} reached +15% from prev close, {int(ck['y_uc'].sum())} hit UC | own-scan extras: {len(ex)} tracked, {int(ex['y15'].sum())} reached +15%")
         for r in winners.itertuples():
             L.append(f"  {r.symbol}: high +{r.hi_vs_prev}% (from 9:25: +{r.hi_vs_ref}% at {r.time_of_high}) | gates: {'PASSED' if r.passed else r.fails} | score {r.score}")
         pk = json.load(open(d / "pick.json")) if (d / "pick.json").exists() else {}
@@ -303,7 +347,8 @@ def run_check(up=None):
             L.append(f"   {k}: ltp {v['ltp']} prev {v['prev_close']} ohlc.close {v['ohlc_close']} band {v['band_pct']}% (raw {v['band_raw_pct']}) atp {v['atp']} buy/sell {v['buy_qty']}/{v['sell_qty']} depth b1 {v['b1q']} a1 {v['a1q']}")
         k0 = liquid[0][0] if liquid else eq["key"].iloc[0]
         mc = up.intraday_candles(k0)
-        L.append(f"{ok(len(mc) > 0)} intraday 1-min candles today: {len(mc)} rows" + ("" if len(mc) else " (empty before the open / holidays)"))
+        inside = t_now.weekday() < 5 and "09:20" <= t_now.strftime("%H:%M") <= "15:30"
+        L.append(("OK   " if len(mc) else ("FAIL " if inside else "n/a  ")) + f"intraday 1-min candles today: {len(mc)} rows" + ("" if len(mc) or inside else " (expected: market not open yet - re-run during market hours)"))
         to = (now_ist().date() - timedelta(days=1)).strftime("%Y-%m-%d"); frm1 = (now_ist().date() - timedelta(days=6)).strftime("%Y-%m-%d")
         hm = up.hist_candles(k0, "1minute", frm1, to)
         L.append(f"{ok(len(hm) > 300)} historical 1-min candles (last sessions): {len(hm)} rows, last {hm['ts'].iloc[-1] if len(hm) else '-'}")
@@ -323,7 +368,7 @@ def run_check(up=None):
     try:
         s, r, st = events.gather_all(["HPL"], {"HPL": "HPL Electric"})
         nq = r["HPL"].get("nse_quote") or {}
-        L.append(f"news {ok(st['news_ok'] == 1)} NSE filings {ok(st['nse_ok'] == 1)} NSE quote {ok(st['nsq_ok'] == 1)} -> band {nq.get('price_band_nse')}, sector {nq.get('nse_sector')}, issued {nq.get('issued_size')}, surveillance '{nq.get('surveillance')}', pre-open IEP {nq.get('preopen_iep')}")
+        L.append(f"news {ok(st['news_ok'] == 1)} NSE filings {ok(st['nse_ok'] == 1)} NSE quote {ok(st['nsq_ok'] == 1)}{(' [' + st['nsq_err'][0] + ']') if st['nsq_err'] else ''} -> band {nq.get('price_band_nse')}, sector {nq.get('nse_sector')}, issued {nq.get('issued_size')}, surveillance '{nq.get('surveillance')}', pre-open IEP {nq.get('preopen_iep')}")
     except Exception as e:
         L.append(f"FAIL events: {e}")
     try:

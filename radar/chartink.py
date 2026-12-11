@@ -58,6 +58,38 @@ def extract_symbols(bucket):
     return list(dict.fromkeys(keep)), list(dict.fromkeys(drop))
 
 
+CAPS = {"SMALLCAP", "MIDCAP", "LARGECAP", "MICROCAP", "MEGACAP"}
+
+
+def extract_meta(bucket, symbols):
+    """symbol -> {cap, sector} from the backtest table's Marketcap / Sector columns (best effort)."""
+    symset, out = set(symbols), {}
+
+    def walk(x):
+        if isinstance(x, dict):
+            sym = next((str(x[k]).strip().upper() for k in ("nsecode", "nse_code", "symbol", "stock") if isinstance(x.get(k), str)), None)
+            if sym in symset:
+                out[sym] = dict(cap=str(x.get("marketcap") or x.get("Marketcap") or ""), sector=str(x.get("sector") or x.get("Sector") or ""))
+            else:
+                for v in x.values():
+                    walk(v)
+        elif isinstance(x, list):
+            cur = None
+            for it in x:
+                if isinstance(it, str):
+                    u = it.strip().upper()
+                    if it.strip() == u and u in symset:
+                        cur = u; out.setdefault(cur, {})
+                    elif cur and u in CAPS and "cap" not in out[cur]:
+                        out[cur]["cap"] = it.strip()
+                    elif cur and "cap" in out[cur] and "sector" not in out[cur]:
+                        out[cur]["sector"] = it.strip()
+                elif isinstance(it, (list, dict)):
+                    walk(it)
+    walk(bucket)
+    return out
+
+
 def find_row(payload, date_str, hh=9, mm=25):
     """Returns (label, bucket, all_labels) for the hh:mm row of date_str."""
     if not isinstance(payload, dict):

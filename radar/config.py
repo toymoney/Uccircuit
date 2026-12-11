@@ -6,10 +6,13 @@ IST = timezone(timedelta(hours=5, minutes=30))
 # ---- schedule ---------------------------------------------------------------
 REF_TIME = "09:30"                  # Chartink labels 5-min candles by START time: the "9:25 am" row = 09:25-09:30 candle, known only at 09:30
 OPEN_TIME = "09:15"
-SNAP_TIMES = ["09:25:10", "09:30:10", "09:45:00", "10:30:00"]   # whole-market snapshots (09:30:10 = reference state)
+SNAP_TIMES = ["09:20:10", "09:25:10", "09:30:10", "09:45:00", "10:30:00"]   # 09:20/25/30 = the three 5-min bar closes of the scan; 09:30:10 = reference state
 CHARTINK_POLL_START = "09:29:30"    # row cannot exist before 09:30; free plan adds a little delay
 CHARTINK_POLL_EVERY = 30            # seconds
-CHARTINK_DEADLINE = "10:15:00"      # give up after this
+CHARTINK_DEADLINE = "09:40:00"      # then fall back to our own replica of the scan; EOD fetches the late Chartink row anyway
+REPLICA_MIN_VOL = 0.2               # own-scan: volume so far / 6-day avg daily volume
+REPLICA_EXTRA_N = 20                # extra own-scan names tracked beside the Chartink list (study only, not pick-eligible)
+REPLICA_FALLBACK_N = 40
 TRACK_UNTIL = "10:45:00"            # per-minute order-book recording stops here
 TICK_EVERY = 60                     # seconds
 EOD_AFTER = "15:40:00"

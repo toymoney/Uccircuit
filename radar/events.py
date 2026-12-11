@@ -55,7 +55,11 @@ def nse_events(s, symbol):
 
 
 def nse_quote(s, symbol):
-    r = s.get("https://www.nseindia.com/api/quote-equity?symbol=" + symbol, timeout=15)
+    url, hdr = "https://www.nseindia.com/api/quote-equity?symbol=" + symbol, {"Referer": f"https://www.nseindia.com/get-quotes/equity?symbol={symbol}"}
+    r = s.get(url, headers=hdr, timeout=15)
+    if r.status_code in (401, 403):
+        s.get(hdr["Referer"], timeout=15)            # this endpoint wants the quote page's cookies as well
+        r = s.get(url, headers=hdr, timeout=15)
     r.raise_for_status()
     j = r.json()
     info, ii, si, pi, pre = (j.get(k) or {} for k in ("info", "industryInfo", "securityInfo", "priceInfo", "preOpenMarket"))
@@ -108,7 +112,7 @@ def summarize(news, nse):
 
 def gather_all(symbols, names):
     """-> (summary_by_symbol, raw_by_symbol, source_status)"""
-    status = dict(news_ok=0, nse_ok=0, nsq_ok=0, n=len(symbols))
+    status = dict(news_ok=0, nse_ok=0, nsq_ok=0, n=len(symbols), nsq_err=[])
     try:
         sess = nse_session()
     except Exception:
@@ -132,8 +136,10 @@ def gather_all(symbols, names):
             try:
                 nq = nse_quote(sess, sym)
                 status["nsq_ok"] += 1
-            except Exception:
+            except Exception as e:
                 nq = {}
+                if len(status["nsq_err"]) < 3:
+                    status["nsq_err"].append(f"{type(e).__name__}: {str(e)[:110]}")
         raw = dict(news=news, nse=nse, nse_quote=nq)
         s = summarize(news, nse)
         s.update(nq)

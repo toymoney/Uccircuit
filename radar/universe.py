@@ -98,6 +98,20 @@ def sector_stats(df, sector_map):
     return g.sort_values("rank")
 
 
+def replica_scan(snaps, bhav, min_vol=0.2, min_price=20.0):
+    """Our own version of your Chartink scan from whole-market snapshots: 4 rising closes
+    (prev close < 09:20 < 09:25 < 09:30 price) plus relative volume vs the 6-day average.
+    Snapshot prices are taken ~10 s after each bar close, so equal/near-equal cases can differ from Chartink."""
+    a, b, c = (snaps[k].set_index("symbol") for k in ("0920", "0925", "0930"))
+    df = pd.DataFrame({"prev_close": c["prev_close"], "p0920": a["ltp"], "p0925": b["ltp"], "p0930": c["ltp"], "volume": c["volume"]}).dropna()
+    df["rise3"] = (df.p0930 > df.p0925) & (df.p0925 > df.p0920) & (df.p0920 > df.prev_close) & (df.prev_close > 0)
+    df["vol_avg6"] = [bhav.get(s, {}).get("vol_avg", np.nan) for s in df.index]
+    df["vol_ratio"] = (df["volume"] / df["vol_avg6"]).round(3)
+    df["passed"] = df.rise3 & (df.vol_ratio >= min_vol) & (df.p0930 >= min_price)
+    df["gain_0930"] = ((df.p0930 / df.prev_close - 1) * 100).round(2)
+    return df.reset_index().rename(columns={"index": "symbol"})
+
+
 def load_bhav(n_days=6, today=None):
     """Previous sessions' delivery % and trade counts from NSE bhavcopy (best effort)."""
     today = today or now_ist().date()
@@ -124,6 +138,6 @@ def load_bhav(n_days=6, today=None):
     b = pd.concat(frames).sort_values("DATE")
     out = {}
     for sym, g in b.groupby("SYMBOL"):
-        out[sym] = dict(deliv_prev=float(g["DELIV_PER"].iloc[-1]), deliv_avg=float(g["DELIV_PER"].mean()),
+        out[sym] = dict(vol_avg=float(g["TTL_TRD_QNTY"].mean()), deliv_prev=float(g["DELIV_PER"].iloc[-1]), deliv_avg=float(g["DELIV_PER"].mean()),
                         trades_prev=float(g["NO_OF_TRADES"].iloc[-1]), trades_avg=float(g["NO_OF_TRADES"].mean()))
     return out
