@@ -6,8 +6,8 @@ Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; ra
 | Time (IST) | Job | What happens |
 |---|---|---|
 | 09:05 | `radar-morning` | token check, instrument list, sector map, NSE delivery/trade-count history |
-| 09:25:10 | | **whole-market snapshot** (every NSE equity: LTP, volume, ATP, total buy/sell qty, top-5 depth + order counts, circuits) + all NSE indices (sector flows) + breadth counts |
-| 09:26→10:15 | | polls Chartink **Backtest** only, every 30 s, until today's `9:25 am` row appears (free plan = delayed) |
+| 09:25:10 and 09:30:10 | | **whole-market snapshots** (09:30:10 = the reference state, because Chartink's "9:25 am" row is the 9:25-9:30 candle) (every NSE equity: LTP, volume, ATP, total buy/sell qty, top-5 depth + order counts, circuits) + all NSE indices (sector flows) + breadth counts |
+| 09:29:30→10:15 | | polls Chartink **Backtest** only, every 30 s, until today's `9:25 am` row appears (free plan = delayed) |
 | on list | | per stock: daily technicals, opening-minutes tape (1-min volume spikes, VWAP, acceleration), order book, circuit band, sector rank, news + NSE announcements/board meetings/corporate actions, prev-day delivery % → gates + score → **Telegram: PICK or NO TRADE** |
 | →10:45 | | per-minute order-book recording of the whole list; Telegram on UC lock / pick target / pick stop; extra market snapshots 09:45 and 10:30 |
 | 15:50 | `radar-eod` | final snapshot, full-day 1-min candles, outcomes, **scanner recall** (how many ≥15% movers market-wide were on your list), what gate rejected each winner, feature-lift review, CSVs sent to Telegram |
@@ -28,4 +28,6 @@ Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; ra
 - Gates/weights in `config.py` are priors from 2 days of data. Nothing is validated. `feature_lift` stays silent until 5 winners exist.
 - Untested against live endpoints (no network in the build environment): Upstox response fields, Chartink parsing of the full list, NSE announcement endpoints, NSE bhavcopy/sector CSV URLs. `--mode check` reports each one.
 - `ohlc.close` vs `net_change` meaning of previous close is verified by the self-test output (both are printed).
-- "9:25 am" label semantics on Chartink (candle start vs end) are unverified; all 1-min candles are saved so another reference time can be re-evaluated later.
+- Chartink's last backtest row of a day is 15:25, so candles look START-labelled: the 9:25 row is the 9:25-9:30 candle and can't exist before 9:30. `REF_TIME` is 09:30 on that basis; `--mode check` re-reports the labels. All 1-min candles are saved so any other reference can be re-evaluated.
+- Circuit limits come from the latest close, so after-hours `band` readings look odd (23.7% for a 20% stock); bands are snapped to 2/5/10/20 and, when available, overridden by NSE's own price band.
+- Sector map covers ~750 stocks; the rest use NSE's industry field (no sector rank for those).
