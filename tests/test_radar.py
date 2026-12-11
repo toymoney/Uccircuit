@@ -105,3 +105,42 @@ def test_band_snaps_after_hours_artifact():
     assert q2["band_pct"] == 10.0
     q3 = parse_quote({"instrument_token": "t", "last_price": 26.96, "net_change": -1.11, "upper_circuit_limit": 32.35, "ohlc": {"close": 26.96}})
     assert q3["band_pct"] == 20.0
+
+
+def test_extract_meta_marketcap_sector_columns():
+    flat = [["AZAD", "Midcap", "Aerospace & Defence"], ["HPL", "Smallcap", "Industrials"]]
+    m = chartink.extract_meta(flat, ["AZAD", "HPL"])
+    assert m["AZAD"] == {"cap": "Midcap", "sector": "Aerospace & Defence"} and m["HPL"]["sector"] == "Industrials"
+    one_list = ["AZAD", 10.5, "Midcap", "Aerospace & Defence", "HPL", 259.2, "Smallcap", "Industrials"]
+    assert chartink.extract_meta(one_list, ["AZAD", "HPL"])["HPL"]["cap"] == "Smallcap"
+
+
+def test_replica_scan_three_rising_bars_plus_volume():
+    def snap(p, vol):
+        return pd.DataFrame({"symbol": ["UP", "FLAT", "DIP", "THIN"], "prev_close": [100.0] * 4, "ltp": p, "volume": vol})
+    snaps = {"0920": snap([101, 101, 101, 101], [1e4] * 4), "0925": snap([102, 101, 100.5, 102], [2e4] * 4),
+             "0930": snap([104, 101, 103, 103], [5e4, 5e4, 5e4, 10])}
+    bhav = {s: dict(vol_avg=1e5) for s in ("UP", "FLAT", "DIP", "THIN")}
+    r = universe.replica_scan(snaps, bhav).set_index("symbol")
+    assert list(r[r.passed].index) == ["UP"]            # FLAT not rising, DIP dipped at 9:25, THIN has no volume
+    assert r.loc["UP", "vol_ratio"] == 0.5 and r.loc["UP", "gain_0930"] == 4.0
+
+
+def test_fallback_to_own_scan_when_chartink_late(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    up = FakeUpstox()
+    monkeypatch.setattr(chartink, "poll_925", lambda *a, **k: None)
+    monkeypatch.setattr(universe, "replica_scan", lambda snaps, bhav, mv=0.2: pd.DataFrame(
+        {"symbol": ["HPLX", "FLATX"], "rise3": True, "passed": True, "vol_ratio": [1.1, 0.1]}))
+    monkeypatch.setattr(events, "gather_all", lambda syms, names: ({s: dict(catalyst_score=0, headlines="") for s in syms}, {s: {} for s in syms}, dict(news_ok=0, nse_ok=0, n=len(syms))))
+    monkeypatch.setattr(universe, "load_sector_map", lambda *a, **k: {})
+    monkeypatch.setattr(universe, "load_bhav", lambda *a, **k: {})
+    sent = []
+    monkeypatch.setattr(main, "tg", lambda t: sent.append(t))
+    main.run_morning(up)
+    d = next((tmp_path / "data").glob("20*"))
+    pk = json.load(open(d / "pick.json"))
+    assert pk["fallback"] is True and pk["pick"] == "HPLX"
+    assert "FALLBACK" in sent[0] and "own scan 2" in sent[0]
+    feat = pd.read_csv(d / "features_0925.csv")
+    assert set(feat["source"]) == {"replica"} and feat["eligible"].all()
