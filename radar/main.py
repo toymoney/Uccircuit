@@ -189,7 +189,7 @@ def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, re
          f"Chartink list {len(valid)} ({len(parsed)} parsed, {len(unmatched)} unmatched) | own scan {len(rep_syms)} | overlap {ov}" + ("  ** FALLBACK: picking from own scan **" if fallback else ""),
          f"Themes in list: {theme or 'n/a'}",
          f"Market: {b['traded']} traded of {b['instruments']}, up {b['up']} / down {b['down']}, UC {b['at_uc']}, >=10% {b['ge10']}, 20%-band {b['band20']}",
-         f"Sources ok: news {st['news_ok']}/{st['n']}, NSE filings {st['nse_ok']}/{st['n']}, NSE quote {st.get('nsq_ok', 0)}/{st['n']}" + (f" ({st['nsq_err'][0]})" if st.get("nsq_err") else ""), ""]
+         f"Sources ok: news {st['news_ok']}/{st['n']}, NSE filings {st['nse_ok']}/{st['n']}, NSE quote {st.get('nsq_ok', 0)}/{st['n']}" + (" (blocked by NSE - band/sector use Upstox + Chartink)" if len(st.get("nsq_err", [])) >= 3 and not st.get("nsq_ok") else ""), ""]
     if best:
         L += [f"PICK (experimental): {best['symbol']}  score {best['score']}",
               f"{REF_TIME} px {best['ref_px']} | now {best['now_ltp']} ({best['since_ref_pct']:+.1f}% since) | gain at {REF_TIME} {best['gain_925']}% | band {best['band_pct']}% | room to UC {best['room_to_uc_925']}%",

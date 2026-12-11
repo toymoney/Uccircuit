@@ -132,7 +132,7 @@ def gather_all(symbols, names):
             except Exception:
                 nse = None
         nq = {}
-        if sess is not None:
+        if sess is not None and not (len(status["nsq_err"]) >= 3 and status["nsq_ok"] == 0):   # endpoint blocked from this IP: stop retrying
             try:
                 nq = nse_quote(sess, sym)
                 status["nsq_ok"] += 1
