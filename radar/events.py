@@ -54,6 +54,23 @@ def nse_events(s, symbol):
     return res
 
 
+def nse_quote(s, symbol):
+    r = s.get("https://www.nseindia.com/api/quote-equity?symbol=" + symbol, timeout=15)
+    r.raise_for_status()
+    j = r.json()
+    info, ii, si, pi, pre = (j.get(k) or {} for k in ("info", "industryInfo", "securityInfo", "priceInfo", "preOpenMarket"))
+    band = str(pi.get("pPriceBand", "")).strip()
+    try:
+        band_v = float(band)
+    except Exception:
+        band_v = 0.0 if band.lower().startswith("no") else None
+    surv = si.get("surveillance") or {}
+    return dict(nse_sector=ii.get("sector") or ii.get("macro") or "", nse_industry=ii.get("basicIndustry") or ii.get("industry") or info.get("industry") or "",
+                price_band_nse=band_v, surveillance=str(surv.get("surv") or "") if isinstance(surv, dict) else str(surv),
+                issued_size=float(si.get("issuedSize") or 0), is_fno=bool(info.get("isFNOSec")),
+                preopen_iep=pre.get("IEP"), preopen_vol=pre.get("totalTradedVolume"), preopen_final=pre.get("finalPrice"))
+
+
 def _d(x):
     return pd.to_datetime(x, dayfirst=True, errors="coerce")
 
@@ -91,7 +108,7 @@ def summarize(news, nse):
 
 def gather_all(symbols, names):
     """-> (summary_by_symbol, raw_by_symbol, source_status)"""
-    status = dict(news_ok=0, nse_ok=0, n=len(symbols))
+    status = dict(news_ok=0, nse_ok=0, nsq_ok=0, n=len(symbols))
     try:
         sess = nse_session()
     except Exception:
@@ -110,8 +127,16 @@ def gather_all(symbols, names):
                 status["nse_ok"] += 1
             except Exception:
                 nse = None
-        raw = dict(news=news, nse=nse)
+        nq = {}
+        if sess is not None:
+            try:
+                nq = nse_quote(sess, sym)
+                status["nsq_ok"] += 1
+            except Exception:
+                nq = {}
+        raw = dict(news=news, nse=nse, nse_quote=nq)
         s = summarize(news, nse)
+        s.update(nq)
         s["events_src"] = f"news={'Y' if news is not None else 'N'},nse={'Y' if nse else 'N'}"
         return sym, s, raw
 

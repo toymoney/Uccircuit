@@ -19,6 +19,22 @@ def _f(x, d=0.0):
         return d
 
 
+STD_BANDS = (2, 5, 10, 20)
+
+
+def snap_band(uc, refs):
+    """Circuit limit is computed from the latest close (previous close in market hours, today's close after hours),
+    so test every reference and snap to the nearest standard band. 0.0 = no standard band found."""
+    best = None
+    for r in refs:
+        if r and r > 0 and uc > 0:
+            b = (uc / r - 1) * 100
+            for s in STD_BANDS:
+                if abs(b - s) < 0.7 and (best is None or abs(b - s) < best[0]):
+                    best = (abs(b - s), float(s))
+    return best[1] if best else 0.0
+
+
 def parse_quote(q):
     """Flatten one Upstox full-market-quote object into a record of numbers."""
     ohlc, depth = q.get("ohlc") or {}, q.get("depth") or {}
@@ -48,7 +64,7 @@ def parse_quote(q):
         buy_qty=bq, sell_qty=sq, uc=uc, lc=lc,
         chg_pct=round((ltp / prev - 1) * 100, 2) if prev > 0 and ltp > 0 else 0.0,
         gap_pct=round((op / prev - 1) * 100, 2) if prev > 0 and op > 0 else 0.0,
-        band_pct=round((uc / prev - 1) * 100, 1) if prev > 0 and uc > 0 else 0.0,
+        band_pct=snap_band(uc, (prev, ohlc_close, ltp)), band_raw_pct=round((uc / prev - 1) * 100, 1) if prev > 0 and uc > 0 else 0.0,
         room_to_uc_pct=round((uc / ltp - 1) * 100, 2) if uc > 0 and ltp > 0 else 0.0,
         at_uc=bool(uc > 0 and ltp >= uc - 0.005), at_lc=bool(lc > 0 and 0 < ltp <= lc + 0.005),
         turnover_cr=round(vol * px / 1e7, 3),
@@ -130,6 +146,9 @@ class Upstox:
         k = urllib.parse.quote(key, safe="")
         return parse_candles(self._get(f"{BASE}/v2/historical-candle/intraday/{k}/{interval}"))
 
-    def day_candles(self, key, frm, to):
+    def hist_candles(self, key, interval, frm, to):
         k = urllib.parse.quote(key, safe="")
-        return parse_candles(self._get(f"{BASE}/v2/historical-candle/{k}/day/{to}/{frm}"))
+        return parse_candles(self._get(f"{BASE}/v2/historical-candle/{k}/{interval}/{to}/{frm}"))
+
+    def day_candles(self, key, frm, to):
+        return self.hist_candles(key, "day", frm, to)

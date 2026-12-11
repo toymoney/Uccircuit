@@ -19,12 +19,19 @@ BHAV_URL = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_
 
 def split_instruments(inst):
     """Returns (eq_all, eq, idx). eq_all = every NSE_EQ symbol (used to resolve Chartink names);
-    eq = real company equities only (INE ISIN, so ETFs/mutual-fund units are excluded by ISIN, not by name)."""
+    eq = real company equities: INE ISIN (so ETFs/fund units are excluded by ISIN, never by name) and,
+    when the instrument_type column allows it, only equity series (drops bonds/NCDs)."""
     df = inst.copy()
     sym = "trading_symbol" if "trading_symbol" in df.columns else "symbol"
     df = df.rename(columns={sym: "symbol", "instrument_key": "key"})
-    eq_all = df[df["segment"] == "NSE_EQ"].drop_duplicates("symbol")[["symbol", "key", "name", "isin"]].reset_index(drop=True)
-    eq = eq_all[eq_all["isin"].fillna("").str.startswith("INE")].reset_index(drop=True)
+    cols = ["symbol", "key", "name", "isin"] + (["instrument_type"] if "instrument_type" in df.columns else [])
+    eq_all = df[df["segment"] == "NSE_EQ"].drop_duplicates("symbol")[cols].reset_index(drop=True)
+    eq = eq_all[eq_all["isin"].fillna("").str.startswith("INE")]
+    if "instrument_type" in eq.columns:
+        typed = eq[eq["instrument_type"].isin(["EQ", "BE", "BZ", "SM", "ST"])]
+        if len(typed) >= 1500:
+            eq = typed
+    eq = eq.reset_index(drop=True)
     idx = df[df["segment"] == "NSE_INDEX"][["symbol", "key", "name"]].drop_duplicates("key").reset_index(drop=True)
     return eq_all, eq, idx
 
