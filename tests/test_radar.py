@@ -94,3 +94,14 @@ def test_end_to_end_morning_and_eod(tmp_path, monkeypatch):
     out = pd.read_csv(d / "outcomes.csv").set_index("symbol")
     assert out.loc["HPLX", "y15"] == 1 and out.loc["KOLTEX", "y15"] == 0
     print("\n".join(sent))
+
+
+def test_band_snaps_after_hours_artifact():
+    # real values from the live self-test (run after the close): ohlc.close == ltp, limit computed from that close
+    q = parse_quote({"instrument_token": "t", "last_price": 170.24, "net_change": 5.13, "volume": 1, "average_price": 173.67,
+                     "upper_circuit_limit": 204.28, "lower_circuit_limit": 136.2, "ohlc": {"close": 170.24}})
+    assert q["prev_close"] == 165.11 and q["band_pct"] == 20.0 and q["band_raw_pct"] == 23.7
+    q2 = parse_quote({"instrument_token": "t", "last_price": 12.35, "net_change": 0.15, "upper_circuit_limit": 13.55, "ohlc": {"close": 12.35}})
+    assert q2["band_pct"] == 10.0
+    q3 = parse_quote({"instrument_token": "t", "last_price": 26.96, "net_change": -1.11, "upper_circuit_limit": 32.35, "ohlc": {"close": 26.96}})
+    assert q3["band_pct"] == 20.0
