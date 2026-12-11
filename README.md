@@ -12,6 +12,12 @@ Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; ra
 | →10:45 | | per-minute order-book recording of the whole list; Telegram on UC lock / pick target / pick stop; extra market snapshots 09:45 and 10:30 |
 | 15:50 | `radar-eod` | final snapshot, full-day 1-min candles, outcomes, **scanner recall** (how many ≥15% movers market-wide were on your list), what gate rejected each winner, feature-lift review, CSVs sent to Telegram |
 
+## Do I run anything by hand?
+No. `radar-morning` (09:05 IST) and `radar-eod` (15:50 IST) are scheduled Mon-Fri. The only daily manual step is the Upstox token (below), unless you have a long-validity one. GitHub cron can start a few minutes late; the 09:05 start leaves a buffer, and snapshot rows carry their real `ts`.
+
+## What your Chartink scan really is
+3 consecutive rising **5-minute** closes (bars opening 9:15, 9:20, 9:25 -> through 9:30), each bar's volume above its 15-bar average (which reaches back into yesterday's quiet afternoon, so it is weak at the open), market cap < 20,000 Cr. `replica_scan` rebuilds the price part for the whole market from the 09:20/09:25/09:30 snapshots plus volume vs the 6-day average. It is tracked beside the Chartink list (study only) and becomes the fallback list if Chartink's row hasn't appeared by 09:40. EOD fetches the late Chartink row for the record either way.
+
 ## Setup (once)
 1. New GitHub repo, push this folder.
 2. Secrets: `UPSTOX_ACCESS_TOKEN`, `CHARTINK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
