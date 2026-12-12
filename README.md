@@ -13,7 +13,7 @@ Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; ra
 | 15:50 | `radar-eod` | final snapshot, full-day 1-min candles, outcomes, **scanner recall** (how many ≥15% movers market-wide were on your list), what gate rejected each winner, feature-lift review, CSVs sent to Telegram |
 
 ## Do I run anything by hand?
-No. `radar-morning` (09:05 IST) and `radar-eod` (15:50 IST) are scheduled Mon-Fri. The only daily manual step is the Upstox token (below), unless you have a long-validity one. GitHub cron can start a few minutes late; the 09:05 start leaves a buffer, and snapshot rows carry their real `ts`.
+No. `radar-morning` (09:05 IST) and `radar-eod` (15:50 IST) are scheduled Mon-Fri. The only daily manual step is the Upstox token (below), unless you have a long-validity one. GitHub sometimes delays or drops scheduled runs, so there are backup crons at 09:12 and 09:18 (a marker file stops duplicates; a scheduled run starting after 09:22 is skipped with a Telegram note). Manual runs after 09:30 still work for testing, but every snapshot row carries `late_sec` and the own scan is skipped when snapshots are more than 90 s late.
 
 ## What your Chartink scan really is
 3 consecutive rising **5-minute** closes (bars opening 9:15, 9:20, 9:25 -> through 9:30), each bar's volume above its 15-bar average (which reaches back into yesterday's quiet afternoon, so it is weak at the open), market cap < 20,000 Cr. `replica_scan` rebuilds the price part for the whole market from the 09:20/09:25/09:30 snapshots plus volume vs the 6-day average. It is tracked beside the Chartink list (study only) and becomes the fallback list if Chartink's row hasn't appeared by 09:40. EOD fetches the late Chartink row for the record either way.
