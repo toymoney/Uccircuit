@@ -1,7 +1,9 @@
 name: radar-morning
 on:
   schedule:
-    - cron: '35 3 * * 1-5'      # 09:05 IST - records 9:25 market snapshot, Chartink 9:25 row, live tape to 10:45
+    - cron: '35 3 * * 1-5'      # 09:05 IST - primary
+    - cron: '42 3 * * 1-5'      # 09:12 IST - backup (exits if the primary already started)
+    - cron: '48 3 * * 1-5'      # 09:18 IST - last backup (GitHub sometimes delays or drops scheduled runs)
   workflow_dispatch:
     inputs:
       mode:
