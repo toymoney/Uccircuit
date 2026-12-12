@@ -72,6 +72,14 @@ def run_morning(up=None):
     if not up.check():
         tg("RADAR: Upstox token invalid/expired - no data today. Refresh the UPSTOX_ACCESS_TOKEN secret.")
         sys.exit(1)
+    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and not os.getenv("RADAR_SIM"):
+        if past(SCHEDULE_LATE_LIMIT):
+            tg(f"RADAR {date}: scheduled run started at {now_ist().strftime('%H:%M')} IST - too late for the 9:20-9:30 snapshots, skipped. EOD review will still run.")
+            return
+        mk = d / "morning_started.txt"
+        if mk.exists():
+            log("another scheduled run already started today - exiting"); return
+        mk.write_text(now_ist().isoformat()); git_sync(f"{date} morning started")
     eq_all, eq, idx = universe.split_instruments(up.instruments())
     sym2key, sym2name = dict(zip(eq_all.symbol, eq_all.key)), dict(zip(eq_all.symbol, eq_all.name))
     wait_until("09:16:30")
@@ -83,19 +91,22 @@ def run_morning(up=None):
     log(f"universe: {len(eq)} equities, {len(idx)} indices, sectors mapped: {len(sector_map)}, bhav: {len(bhav)}")
 
     # ---- 1) whole-market snapshots at the three bar closes (independent of Chartink) ----
-    snaps = {}
+    snaps, late_max = {}, 0
     for t in SNAP_TIMES[:3]:                      # 09:20:10, 09:25:10, 09:30:10 (= reference state)
         wait_until(t)
+        late = 0 if os.getenv("RADAR_SIM") else max(0, int((now_ist() - at(t)).total_seconds()))
+        late_max = max(late_max, late)
         lab = t[:5].replace(":", "")
         s1 = snaps[lab] = universe.snapshot(up, eq, lab)
+        s1["late_sec"] = late
         save_csv(s1, d / f"universe_{lab}.csv.gz")
         save_csv(universe.snapshot(up, idx, lab), d / f"indices_{lab}.csv")
-        b = universe.breadth(s1, lab)
+        b = universe.breadth(s1, lab); b["late_sec"] = late
         append_csv(d / "breadth.csv", [b])
         sec1 = universe.sector_stats(s1, sector_map)
         save_csv(sec1, d / f"sectors_{lab}.csv")
     s1_by_sym = s1.set_index("symbol").to_dict("index")
-    rep = universe.replica_scan(snaps, bhav, REPLICA_MIN_VOL) if len(snaps) == 3 else pd.DataFrame(columns=["symbol", "passed", "rise3", "vol_ratio"])
+    rep = universe.replica_scan(snaps, bhav, REPLICA_MIN_VOL) if len(snaps) == 3 and late_max <= LATE_SNAP_TOLERANCE else pd.DataFrame(columns=["symbol", "passed", "rise3", "vol_ratio"])
     save_csv(rep[rep["rise3"]], d / "replica_scan_0930.csv")
     rep_pass = rep[rep["passed"]].sort_values("vol_ratio", ascending=False)
     rep_syms = [x for x in rep_pass["symbol"] if x in sym2key]
@@ -170,7 +181,7 @@ def run_morning(up=None):
     json.dump(dict(pick=best["symbol"] if best else None, ref_px=best["ref_px"] if best else None,
                    now_px=best["now_ltp"] if best else None, ranked=[r["symbol"] for r in ranked[:5]], fallback=fallback),
               open(d / "pick.json", "w"))
-    tg(morning_message(res, valid, syms, unmatched, b, best, ranked, rows, ev_status, rep_syms, fallback, ck_meta))
+    tg(morning_message(res, valid, syms, unmatched, b, best, ranked, rows, ev_status, rep_syms, fallback, ck_meta, late_max))
     git_sync(f"{date} list + features")
 
     # ---- 4) live per-minute order-book recording + alerts -------------------
@@ -178,7 +189,7 @@ def run_morning(up=None):
     git_sync(f"{date} live tape")
 
 
-def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, rep_syms=(), fallback=False, ck_meta=None):
+def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, rep_syms=(), fallback=False, ck_meta=None, late_sec=0):
     ov = len(set(valid) & set(rep_syms))
     cl = {}
     for v in (ck_meta or {}).values():
@@ -187,9 +198,11 @@ def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, re
     theme = ", ".join(f"{k} {n}" for k, n in sorted(cl.items(), key=lambda kv: -kv[1])[:3])
     L = [f"RADAR {today_str()} | Chartink 9:25 row (the 9:25-9:30 candle): {res['found_at']}" + (f" (poll #{res['polls']})" if res.get("polls") else ""),
          f"Chartink list {len(valid)} ({len(parsed)} parsed, {len(unmatched)} unmatched) | own scan {len(rep_syms)} | overlap {ov}" + ("  ** FALLBACK: picking from own scan **" if fallback else ""),
-         f"Themes in list: {theme or 'n/a'}",
+         f"Themes in list: {theme or 'n/a'}" + (f" | unmatched: {', '.join(unmatched[:6])}" if unmatched else ""),
          f"Market: {b['traded']} traded of {b['instruments']}, up {b['up']} / down {b['down']}, UC {b['at_uc']}, >=10% {b['ge10']}, 20%-band {b['band20']}",
          f"Sources ok: news {st['news_ok']}/{st['n']}, NSE filings {st['nse_ok']}/{st['n']}, NSE quote {st.get('nsq_ok', 0)}/{st['n']}" + (" (blocked by NSE - band/sector use Upstox + Chartink)" if len(st.get("nsq_err", [])) >= 3 and not st.get("nsq_ok") else ""), ""]
+    if late_sec > LATE_SNAP_TOLERANCE:
+        L.insert(1, f"** run started late: snapshots {late_sec}s after schedule - own scan skipped; ATP / bid-ask / gap fields are NOT 9:30 values **")
     if best:
         L += [f"PICK (experimental): {best['symbol']}  score {best['score']}",
               f"{REF_TIME} px {best['ref_px']} | now {best['now_ltp']} ({best['since_ref_pct']:+.1f}% since) | gain at {REF_TIME} {best['gain_925']}% | band {best['band_pct']}% | room to UC {best['room_to_uc_925']}%",
@@ -199,9 +212,15 @@ def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, re
         if len(ranked) > 1:
             L.append("Next: " + ", ".join(f"{r['symbol']} {r['score']}" for r in ranked[1:4]))
     else:
-        top = sorted(rows, key=lambda r: r["score"], reverse=True)[:3]
+        top = sorted([r for r in rows if r.get("eligible", True)], key=lambda r: r["score"], reverse=True)[:3]
         L.append("NO TRADE - nothing passed all gates with a good score.")
         L += [f"  {r['symbol']} ({r['score']}): {r['fails'] or 'score below minimum'}" for r in top]
+        rel = [r for r in top if r.get("relaxed_passed") and not r["passed"]]
+        if rel:
+            L.append("Watch only (rejected ONLY by gap / volume-climax guards): " + ", ".join(f"{r['symbol']} {r['score']}" for r in rel))
+    own = sorted([r for r in rows if not r.get("eligible", True) and r["passed"]], key=lambda r: r["score"], reverse=True)[:2]
+    if own:
+        L.append("Own-scan only (not on Chartink, not pick-eligible): " + ", ".join(f"{r['symbol']} {r['score']}" for r in own))
     return "\n".join(L)
 
 
@@ -224,7 +243,7 @@ def track(up, d, valid, sym2key, candles, best, s1_by_sym, eq, sector_map, ref_t
                              buy_qty=r["buy_qty"], sell_qty=r["sell_qty"], ba_ratio=r["ba_ratio"], b1p=r["b1p"], b1q=r["b1q"],
                              a1p=r["a1p"], a1q=r["a1q"], bid5_qty=r["bid5_qty"], ask5_qty=r["ask5_qty"],
                              bid5_orders=r["bid5_orders"], ask5_orders=r["ask5_orders"], high=r["high"], low=r["low"], at_uc=r["at_uc"]))
-            if r["at_uc"] and ("uc", s) not in fired:
+            if r["at_uc"] and r["band_pct"] >= UC_ALERT_MIN_BAND and ("uc", s) not in fired:
                 fired.add(("uc", s)); tg(f"UC LOCKED: {s} at {r['ltp']} ({r['chg_pct']}%) {ts}")
             if best and s == best["symbol"] and entry:
                 mv = (r["ltp"] / entry - 1) * 100
@@ -321,6 +340,10 @@ def run_eod(up=None):
             L.append(f"Our pick {pk['pick']}: from 9:25 high {x['hi_vs_ref']:+}% close {x['close_vs_ref']:+}% (dip before high {x['max_dip_before_high']}%)")
         else:
             L.append("Our pick: NO TRADE today")
+        el = full[full["eligible"].fillna(True).astype(bool)] if "eligible" in full.columns else full
+        if "relaxed_passed" in el.columns:
+            st, rx = el[el["passed"] == True], el[(el["relaxed_passed"] == True) & (el["passed"] != True)]
+            L.append(f"Gate test: strict passed {len(st)} (+15%: {int(st['y15'].sum())}) | rejected only by gap/volume guards {len(rx)} (+15%: {int(rx['y15'].sum())})")
         txt, tab = review.lift(m)
         L.append(txt)
         if tab is not None:

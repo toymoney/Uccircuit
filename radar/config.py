@@ -39,3 +39,7 @@ W = dict(vol=20, spike=10, clv=10, atp=8, bidask=8, base=12, breakout=12,
 
 TARGET_PCT = 5.0              # alert-only levels for the pick
 STOP_PCT = -2.5
+
+UC_ALERT_MIN_BAND = 20.0      # "UC LOCKED" Telegram alerts only for stocks that CAN reach 15-20% (5%/10%-band UCs are noise)
+SCHEDULE_LATE_LIMIT = "09:22:00"   # a scheduled run that starts later than this is skipped (its 09:20/09:25 snapshots would be wrong)
+LATE_SNAP_TOLERANCE = 90      # seconds

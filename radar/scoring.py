@@ -42,7 +42,9 @@ def evaluate(f):
     s["delivery"] = W["delivery"] if _n(f.get("deliv_prev")) >= 50 else 0
     s["accel"] = W["accel"] if _n(f.get("accel")) >= 0.5 else 0
     score = round(sum(s.values()), 1)
-    return dict(passed=not fails, fails="; ".join(fails), score=score, parts={k: round(v, 1) for k, v in s.items()})
+    soft = [x for x in fails if x.startswith(("gap ", "vol "))]       # blow-off guards that rest on a single example
+    return dict(passed=not fails, relaxed_passed=len(soft) == len(fails), fails="; ".join(fails), score=score,
+                parts={k: round(v, 1) for k, v in s.items()})
 
 
 def pick(rows):
