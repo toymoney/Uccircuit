@@ -12,8 +12,18 @@ Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; ra
 | →10:45 | | per-minute order-book recording of the whole list; Telegram on UC lock / pick target / pick stop; extra market snapshots 09:45 and 10:30 |
 | 15:50 | `radar-eod` | final snapshot, full-day 1-min candles, outcomes, **scanner recall** (how many ≥15% movers market-wide were on your list), what gate rejected each winner, feature-lift review, CSVs sent to Telegram |
 
-## Do I run anything by hand?
-No. `radar-morning` (09:05 IST) and `radar-eod` (15:50 IST) are scheduled Mon-Fri. The only daily manual step is the Upstox token (below), unless you have a long-validity one. GitHub sometimes delays or drops scheduled runs, so there are backup crons at 09:12 and 09:18 (a marker file stops duplicates; a scheduled run starting after 09:22 is skipped with a Telegram note). Manual runs after 09:30 still work for testing, but every snapshot row carries `late_sec` and the own scan is skipped when snapshots are more than 90 s late.
+## Do I run anything by hand? No.
+Three workflows, all automatic (GitHub cron is UTC-only; the table gives the IST time, and the code + logs use IST):
+
+| Workflow | Runs (IST, Mon-Fri) | Cron (UTC) |
+|---|---|---|
+| `radar-morning` | 09:05 -> about 10:45 | `35 3 * * 1-5` |
+| `radar-eod` | 15:50 | `20 10 * * 1-5` |
+| `radar-watchdog` | every 10 min, 08:30-16:20 | `*/10 3-10 * * 1-5` |
+
+The watchdog restarts the morning job (from 09:08 until 13:00) or the EOD job (15:45-19:00) if it is not running and has not finished: cron dropped or late, crash, cancelled, or job time limit. Jobs are resumable: they continue from the files already recorded (snapshots, Chartink list, features, alert state), so a restart neither loses data nor repeats Telegram messages. Each job also ends with an `always()` step that commits whatever was recorded. Up to 3 automatic restarts per job per day, then one Telegram message asking for a look.
+Only manual item: the Upstox token (below). A scheduled run that starts after 09:22 is left to the watchdog; manual `check` runs are optional.
+GitHub disables scheduled workflows in a repo with no activity for 60 days; the daily data commits keep it active, but if you ever get GitHub's "scheduled workflows disabled" email, re-enable them once.
 
 ## What your Chartink scan really is
 3 consecutive rising **5-minute** closes (bars opening 9:15, 9:20, 9:25 -> through 9:30), each bar's volume above its 15-bar average (which reaches back into yesterday's quiet afternoon, so it is weak at the open), market cap < 20,000 Cr. `replica_scan` rebuilds the price part for the whole market from the 09:20/09:25/09:30 snapshots plus volume vs the 6-day average. It is tracked beside the Chartink list (study only) and becomes the fallback list if Chartink's row hasn't appeared by 09:40. EOD fetches the late Chartink row for the record either way.
