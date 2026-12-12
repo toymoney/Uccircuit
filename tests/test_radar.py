@@ -156,3 +156,42 @@ def test_message_marks_ineligible_and_late(tmp_path, monkeypatch):
     assert "snapshots 2400s after schedule" in msg and "unmatched: ODD" in msg
     assert "HPL (63.3): gap" in msg and "score below minimum" not in msg
     assert "Own-scan only (not on Chartink, not pick-eligible): SGRL 64.7" in msg
+
+
+def test_watchdog_decisions():
+    from datetime import datetime
+    from radar import watchdog as w
+    from radar.config import IST
+    t = lambda h, m, day=11: datetime(2026, 12, day, h, m, tzinfo=IST)         # 11 Dec 2026 = Friday
+    run = dict(morning=False, eod=False)
+    assert w.decide(t(9, 3), set(), {}, run) == []                              # primary cron gets a few minutes of grace
+    assert w.decide(t(9, 10), set(), {}, run) == ["morning"]                    # never started -> start it
+    assert w.decide(t(9, 10), set(), {}, dict(morning=True, eod=False)) == []   # running or queued -> leave it
+    assert w.decide(t(9, 40), {"morning_done.txt"}, {}, run) == []
+    assert w.decide(t(9, 40), set(), {"morning": 3}, run) == []                 # retries exhausted
+    assert w.decide(t(15, 50), {"morning_done.txt"}, {}, run) == ["eod"]
+    assert w.decide(t(15, 50), {"morning_done.txt", "eod_done.txt"}, {}, run) == []
+    assert w.decide(t(9, 10, day=12), set(), {}, run) == []                     # Saturday
+
+
+def test_morning_is_resumable_and_idempotent(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    up = FakeUpstox()
+    bucket = [["HPLX", 259.2, "Smallcap", "x"], ["KOLTEX", 518.4, "Smallcap", "x"]]
+    calls = []
+    monkeypatch.setattr(chartink, "poll_925", lambda *a, **k: calls.append(1) or dict(label="x", bucket=bucket, diag={}, polls=1, found_at="09:31:00"))
+    monkeypatch.setattr(events, "gather_all", lambda syms, names: ({s: dict(catalyst_score=0, headlines="") for s in syms}, {s: {} for s in syms}, dict(news_ok=0, nse_ok=0, n=len(syms))))
+    monkeypatch.setattr(universe, "load_sector_map", lambda *a, **k: {})
+    monkeypatch.setattr(universe, "load_bhav", lambda *a, **k: {})
+    sent = []
+    monkeypatch.setattr(main, "tg", lambda t: sent.append(t))
+    main.run_morning(up)
+    d = next((tmp_path / "data").glob("20*"))
+    assert (d / "morning_done.txt").exists() and len(calls) == 1 and len(sent) == 1
+    main.run_morning(up)                                   # already done -> nothing happens
+    assert len(calls) == 1 and len(sent) == 1
+    (d / "morning_done.txt").unlink()                      # simulate a crash after features were saved
+    ticks_before = len(pd.read_csv(d / "watch_ticks.csv"))
+    main.run_morning(up)                                   # resume: no new Chartink poll, no second PICK message, tape continues
+    assert len(calls) == 1 and len(sent) == 1 and (d / "morning_done.txt").exists()
+    assert len(pd.read_csv(d / "watch_ticks.csv")) > ticks_before
