@@ -1,17 +1,19 @@
 name: radar-eod
 on:
   schedule:
-    - cron: '20 10 * * 1-5'     # 15:50 IST - outcomes, scanner recall, feature review -> Telegram
+    - cron: '20 10 * * 1-5'     # 15:50 IST Mon-Fri (restarted automatically by radar-watchdog if it fails)
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
   group: radar-eod
   cancel-in-progress: false
+env:
+  TZ: Asia/Kolkata
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,3 +28,6 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m radar.main --mode eod
+      - name: Save recorded data even if the job failed or was cancelled
+        if: always()
+        run: python -m radar.main --mode save

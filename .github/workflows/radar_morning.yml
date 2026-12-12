@@ -1,9 +1,8 @@
 name: radar-morning
+# GitHub cron is UTC-only. Times below are written as UTC with the IST equivalent; all code and logs use IST (TZ below).
 on:
   schedule:
-    - cron: '35 3 * * 1-5'      # 09:05 IST - primary
-    - cron: '42 3 * * 1-5'      # 09:12 IST - backup (exits if the primary already started)
-    - cron: '48 3 * * 1-5'      # 09:18 IST - last backup (GitHub sometimes delays or drops scheduled runs)
+    - cron: '35 3 * * 1-5'      # 09:05 IST Mon-Fri. If this run is late/dropped/crashes, radar-watchdog restarts it automatically.
   workflow_dispatch:
     inputs:
       mode:
@@ -16,10 +15,12 @@ permissions:
 concurrency:
   group: radar-morning
   cancel-in-progress: false
+env:
+  TZ: Asia/Kolkata
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,3 +35,6 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m radar.main --mode ${{ github.event.inputs.mode || 'morning' }}
+      - name: Save recorded data even if the job failed, was cancelled or timed out
+        if: always()
+        run: python -m radar.main --mode save

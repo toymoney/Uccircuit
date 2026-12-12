@@ -1,0 +1,30 @@
+name: radar-watchdog
+# Every 10 minutes, 08:30-16:20 IST (cron below is UTC 03:00-10:50), Mon-Fri.
+# Starts the morning / EOD job if it should be running but isn't (dropped cron, crash, timeout, cancelled).
+on:
+  schedule:
+    - cron: '*/10 3-10 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: radar-watchdog
+  cancel-in-progress: true
+env:
+  TZ: Asia/Kolkata
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install requests
+      - name: Watchdog
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m radar.watchdog
