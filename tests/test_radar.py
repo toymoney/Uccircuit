@@ -52,6 +52,7 @@ def test_gates_hpl_pass_blowoff_and_weak_fail():
     r = {n: scoring.evaluate(_row(n, up)) for n in ("HPLX", "KOLTEX", "PANAX", "FLATX")}
     assert r["HPLX"]["passed"], r["HPLX"]["fails"]
     assert not r["KOLTEX"]["passed"] and "blow-off" in r["KOLTEX"]["fails"]
+    assert r["KOLTEX"]["relaxed_passed"] and not r["PANAX"]["relaxed_passed"]     # only the single-example guards blocked KOLTEX
     assert not r["PANAX"]["passed"] and not r["FLATX"]["passed"]
 
 
@@ -144,3 +145,14 @@ def test_fallback_to_own_scan_when_chartink_late(tmp_path, monkeypatch):
     assert "FALLBACK" in sent[0] and "own scan 2" in sent[0]
     feat = pd.read_csv(d / "features_0925.csv")
     assert set(feat["source"]) == {"replica"} and feat["eligible"].all()
+
+
+def test_message_marks_ineligible_and_late(tmp_path, monkeypatch):
+    rows = [dict(symbol="SGRL", score=64.7, passed=True, fails="", eligible=False, source="replica"),
+            dict(symbol="HPL", score=63.3, passed=False, fails="gap 4.16%>3.0 blow-off risk", eligible=True)]
+    b = dict(traded=10, instruments=20, up=5, down=5, at_uc=1, ge10=1, band20=14)
+    msg = main.morning_message(dict(found_at="10:07:27", polls=1), ["HPL"], ["HPL", "ODD"], ["ODD"], b, None, [], rows,
+                               dict(news_ok=1, nse_ok=1, n=1, nsq_err=["a", "b", "c"]), ["SGRL"], False, {}, 2400)
+    assert "snapshots 2400s after schedule" in msg and "unmatched: ODD" in msg
+    assert "HPL (63.3): gap" in msg and "score below minimum" not in msg
+    assert "Own-scan only (not on Chartink, not pick-eligible): SGRL 64.7" in msg
