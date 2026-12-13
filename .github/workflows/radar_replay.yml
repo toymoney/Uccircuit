@@ -5,6 +5,10 @@ on:
   schedule:
     - cron: '30 5 * * 0'
   workflow_dispatch:
+    inputs:
+      days:
+        description: 'trading days to rebuild (40 default; 100 needs about 3x the time)'
+        default: '40'
 permissions:
   contents: write
 env:
@@ -20,6 +24,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Replay
         env:
+          REPLAY_DAYS: ${{ github.event.inputs.days || '40' }}
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
