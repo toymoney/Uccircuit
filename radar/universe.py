@@ -112,6 +112,28 @@ def replica_scan(snaps, bhav, min_vol=0.2, min_price=20.0):
     return df.reset_index().rename(columns={"index": "symbol"})
 
 
+def load_large_caps(cache="data/large_caps.csv", max_age_days=30):
+    """Nifty 100 + Midcap 150 members: the stand-in for 'market cap > 20,000 Cr' when rebuilding past lists."""
+    p = Path(cache)
+    if p.exists() and time.time() - p.stat().st_mtime < max_age_days * 86400:
+        return set(pd.read_csv(p)["symbol"])
+    syms = set()
+    for u in ("https://nsearchives.nseindia.com/content/indices/ind_nifty100list.csv",
+              "https://nsearchives.nseindia.com/content/indices/ind_niftymidcap150list.csv"):
+        try:
+            r = requests.get(u, headers=NSE_HEADERS, timeout=25)
+            if r.status_code == 200:
+                d = pd.read_csv(io.StringIO(r.text)); d.columns = [c.strip() for c in d.columns]
+                syms |= set(d["Symbol"].astype(str).str.strip())
+        except Exception:
+            pass
+    if syms:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame({"symbol": sorted(syms)}).to_csv(p, index=False)
+        return syms
+    return set(pd.read_csv(p)["symbol"]) if p.exists() else set()
+
+
 def load_bhav(n_days=6, today=None):
     """Previous sessions' delivery % and trade counts from NSE bhavcopy (best effort)."""
     today = today or now_ist().date()
