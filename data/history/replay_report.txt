@@ -1,0 +1,10 @@
+REPLAY (lists rebuilt from Upstox candles, approximate; 1727 stocks scanned, 0 skipped)
+2026-12-10: real 35, rebuilt 37, in both 31 (89% of real list found)
+2026-12-11: real 41, rebuilt 35, in both 27 (66% of real list found)
+BACKFILL REPORT: 40 days, 1736 list stocks, success = +5% before -2.5% from the ~9:32 price
+Days with at least one winner on the list: 34/40
+Random pick hit rate: 10% (average share of winners in the list)
+Best single feature (in-sample, optimistic): ref_vs_vwap_pct AUC 0.624, top-1 hit 12/40
+Combined score, leave-one-day-out (honest): top-1 hit 9/40 = 22%, 95% range 12%-38%
+Current gates+score rule: picks on 35 days, hit 8 (23%)
+Verdict: EVIDENCE of an edge
