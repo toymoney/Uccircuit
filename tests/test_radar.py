@@ -131,6 +131,7 @@ def test_fallback_to_own_scan_when_chartink_late(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     up = FakeUpstox()
     monkeypatch.setattr(chartink, "poll_925", lambda *a, **k: None)
+    monkeypatch.setattr(main, "REPLICA_FALLBACK_PICK", True)
     monkeypatch.setattr(universe, "replica_scan", lambda snaps, bhav, mv=0.2: pd.DataFrame(
         {"symbol": ["HPLX", "FLATX"], "rise3": True, "passed": True, "vol_ratio": [1.1, 0.1]}))
     monkeypatch.setattr(events, "gather_all", lambda syms, names: ({s: dict(catalyst_score=0, headlines="") for s in syms}, {s: {} for s in syms}, dict(news_ok=0, nse_ok=0, n=len(syms))))
@@ -195,3 +196,19 @@ def test_morning_is_resumable_and_idempotent(tmp_path, monkeypatch):
     main.run_morning(up)                                   # resume: no new Chartink poll, no second PICK message, tape continues
     assert len(calls) == 1 and len(sent) == 1 and (d / "morning_done.txt").exists()
     assert len(pd.read_csv(d / "watch_ticks.csv")) > ticks_before
+
+
+def test_strict_mode_never_picks_without_backtest_row(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    up = FakeUpstox()
+    monkeypatch.setattr(chartink, "poll_925", lambda *a, **k: None)
+    monkeypatch.setattr(universe, "replica_scan", lambda snaps, bhav, mv=0.2: pd.DataFrame(
+        {"symbol": ["HPLX"], "rise3": True, "passed": True, "vol_ratio": [1.1]}))
+    monkeypatch.setattr(universe, "load_sector_map", lambda *a, **k: {})
+    monkeypatch.setattr(universe, "load_bhav", lambda *a, **k: {})
+    sent = []
+    monkeypatch.setattr(main, "tg", lambda t: sent.append(t))
+    main.run_morning(up)
+    d = next((tmp_path / "data").glob("20*"))
+    assert len(sent) == 1 and "BACKTEST 9:25 row did not appear" in sent[0] and "No pick" in sent[0]
+    assert not (d / "pick.json").exists() and (d / "morning_done.txt").exists()
