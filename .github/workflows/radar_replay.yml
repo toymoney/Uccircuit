@@ -1,0 +1,29 @@
+name: radar-replay
+# Rebuilds ~40 past days of your 9:25 scan from Upstox 1-minute candles and reports what would have won.
+# Start once by hand (Actions -> radar-replay -> Run workflow) with a fresh Upstox token; it also repeats every Sunday 11:00 IST.
+on:
+  schedule:
+    - cron: '30 5 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  TZ: Asia/Kolkata
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Replay
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m radar.replay
+      - name: Save recorded data even if the job failed
+        if: always()
+        run: python -m radar.main --mode save
