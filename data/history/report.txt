@@ -1,0 +1,7 @@
+BACKFILL REPORT: 2 days, 74 list stocks, success = +5% before -2.5% from the ~9:32 price
+Days with at least one winner on the list: 2/2
+Random pick hit rate: 10% (average share of winners in the list)
+Best single feature (in-sample, optimistic): vol_ratio_925 AUC 0.799, top-1 hit 1/2
+Combined score, leave-one-day-out (honest): top-1 hit 0/2 = 0%, 95% range 0%-66%
+Current gates+score rule: picks on 2 days, hit 1 (50%)
+Verdict: NO reliable edge shown yet (cannot be told apart from luck)
