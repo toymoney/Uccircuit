@@ -62,3 +62,26 @@ def test_scan_rule_and_replay_pipeline(tmp_path, monkeypatch):
         assert up.strength(r.symbol, r.date) > 0.75
     txt = (tmp_path / "data/history/replay_report.txt").read_text()
     assert "100% of real list found" in txt and "REPLAY" in txt and "Verdict" in txt
+
+
+class FakeReplayGaps(FakeReplay):
+    """Some stocks have no data in the older window (new listings / suspended): the case that crashed the first live run."""
+    def hist_candles(self, key, interval, frm, to):
+        if self.k2s[key][-1] in "02468" and pd.Timestamp(frm) < pd.Timestamp.today() - pd.Timedelta(days=22):
+            return parse_candles({"data": {"candles": []}})
+        return super().hist_candles(key, interval, frm, to)
+
+
+def test_replay_survives_empty_windows_and_bad_stocks(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    up = FakeReplayGaps()
+    monkeypatch.setattr(replay, "tg", lambda t: None)
+    monkeypatch.setattr(universe, "load_large_caps", lambda *a, **k: set())
+    monkeypatch.setattr(universe, "load_bhav", lambda *a, **k: {})
+    boom = up.df["trading_symbol"].iloc[10]
+    orig = up.hist_candles
+    up.hist_candles = lambda key, *a, **k: (_ for _ in ()).throw(ValueError("bad")) if up.k2s[key] == boom else orig(key, *a, **k)
+    syms = list(up.df["trading_symbol"])[4:24]
+    replay.run_replay(up, n_days=30, symbols=syms)
+    txt = (tmp_path / "data/history/replay_report.txt").read_text()
+    assert "20 stocks scanned" in txt and "Verdict" in txt
