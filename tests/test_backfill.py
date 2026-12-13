@@ -61,7 +61,7 @@ def test_backfill_finds_real_signal(tmp_path, monkeypatch):
     ds = pd.read_csv(tmp_path / "data/history/dataset.csv")
     assert ds["date"].nunique() == 12 and {"win", "y5", "vol_ratio_925", "since_ref_pct"} <= set(ds.columns)
     best = txt.split("Best single feature")[1].split("\n")[0]
-    assert "EVIDENCE" in txt and any(k in best for k in ("vol_ratio_925", "max_1m_ratio", "gain_925", "turnover_cr", "clv_925"))
+    assert ("Positive expected return" in txt or "Better than random" in txt) and "Expected return per trade" in txt and any(k in best for k in ("vol_ratio_925", "max_1m_ratio", "gain_925", "turnover_cr", "clv_925"))
     again = len(pd.read_csv(tmp_path / "data/history/dataset.csv"))
     backfill.run_backfill(FakeHist(signal=True), lists=_lists(FakeHist()))          # idempotent: nothing is added twice
     assert len(pd.read_csv(tmp_path / "data/history/dataset.csv")) == again
