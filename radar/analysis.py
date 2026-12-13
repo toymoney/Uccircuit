@@ -5,6 +5,7 @@ import pandas as pd
 from . import review, scoring
 
 FEATS = review.FEATS + ["since_ref_pct", "list_n"]
+COST = 0.25      # % per round trip: brokerage, taxes, slippage in thin small caps (assumption)
 
 
 def wilson(k, n, z=1.96):
@@ -65,7 +66,22 @@ def report(df, label="win"):
     df["rule_score"] = [e["score"] if e["passed"] else np.nan for e in ev]
     rk, rn = top1(df, "rule_score", label)
     best = ftab.iloc[0] if len(ftab) else None
-    verdict = ("EVIDENCE of an edge" if lo > random_rate else "NO reliable edge shown yet (cannot be told apart from luck)")
+    picks = df.loc[df.groupby("date")["loo"].idxmax()]
+    ev_rows = []
+    for c in [c for c in df.columns if c.startswith("r_")]:
+        m, se = picks[c].mean() - COST, (picks[c].std(ddof=1) / math.sqrt(len(picks)) if len(picks) > 1 else np.nan)
+        ev_rows.append(dict(config=c.replace("r_", "target_").replace("_", "/", 1) if False else c, random_ev=round(df[c].mean() - COST, 2),
+                            top1_ev=round(m, 2), ev_low=round(m - 1.96 * se, 2), ev_high=round(m + 1.96 * se, 2)))
+    evtab = pd.DataFrame(ev_rows)
+    prim = evtab[evtab["config"] == "r_5_2.5"].iloc[0] if (len(evtab) and (evtab["config"] == "r_5_2.5").any()) else None
+    breakeven = (2.5 + COST) / 7.5
+    better = lo > random_rate
+    if len(evtab) and evtab["ev_low"].max() > 0:
+        verdict = "Positive expected return in this sample for at least one target/stop setting - NOT yet trustworthy (several settings tried; confirm on days not used here)"
+    elif better:
+        verdict = f"Better than random, but NOT profitable: a +5%/-2.5% trade needs about {breakeven:.0%} wins after costs"
+    else:
+        verdict = "NO reliable edge shown yet (cannot be told apart from luck)"
     text = "\n".join([
         f"BACKFILL REPORT: {days} days, {len(df)} list stocks, success = +5% before -2.5% from the ~9:32 price",
         f"Days with at least one winner on the list: {any_win}/{days}",
@@ -73,6 +89,8 @@ def report(df, label="win"):
         f"Best single feature (in-sample, optimistic): {best['feature']} AUC {best['auc']}, top-1 hit {best['top1_hits']}/{best['days']}" if best is not None else "No feature results",
         f"Combined score, leave-one-day-out (honest): top-1 hit {k}/{n} = {k / n:.0%}, 95% range {lo:.0%}-{hi:.0%}" if n else "Combined: not enough days",
         f"Current gates+score rule: picks on {rn} days, hit {rk}" + (f" ({rk / rn:.0%})" if rn else ""),
+        (f"Break-even win rate for +5%/-2.5% after {COST}% costs: {breakeven:.0%}. Expected return per trade (%): random {prim['random_ev']}, honest top-1 pick {prim['top1_ev']} (range {prim['ev_low']} to {prim['ev_high']})" if prim is not None else "Expected-return grid: not available in this dataset"),
+        ("Best setting: " + evtab.sort_values("top1_ev").iloc[-1]["config"] + f" -> {evtab.sort_values('top1_ev').iloc[-1]['top1_ev']}% per trade (range {evtab.sort_values('top1_ev').iloc[-1]['ev_low']} to {evtab.sort_values('top1_ev').iloc[-1]['ev_high']})") if len(evtab) else "",
         f"Verdict: {verdict}"])
     day_tab = df.sort_values("loo", ascending=False).groupby("date").head(1)[["date", "symbol", "loo", label]].sort_values("date")
-    return dict(text=text, features=ftab, per_day=per_day.reset_index(), loo_picks=day_tab, scored=df)
+    return dict(text="\n".join(x for x in text.split("\n") if x), ev=evtab, features=ftab, per_day=per_day.reset_index(), loo_picks=day_tab, scored=df)
