@@ -110,13 +110,12 @@ def find_row(payload, date_str, hh=9, mm=25):
     return None, None, labels
 
 
-def fetch_925(date_str=None):
-    """One headless-browser visit. Returns dict(label, bucket, diag) or dict(diag only) if row missing."""
+def collect_payloads():
+    """One headless-browser visit to the scan page (taps 'Backtest Results'); returns the backtest JSON payloads seen."""
     from playwright.sync_api import sync_playwright
     url = os.getenv("CHARTINK_URL", "").strip()
     if not url:
         raise RuntimeError("CHARTINK_URL secret missing")
-    date_str = date_str or now_ist().strftime("%Y-%m-%d")
     payloads, urls = [], []
     with sync_playwright() as p:
         br = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
@@ -136,12 +135,24 @@ def fetch_925(date_str=None):
         pg.on("response", on_resp)
         pg.goto(url, wait_until="domcontentloaded", timeout=45_000)
         pg.wait_for_timeout(4_000)
+        try:                                           # same as you tapping "Backtest Results" on the scan page
+            pg.get_by_text("Backtest Results", exact=False).first.click(timeout=4_000)
+            pg.wait_for_timeout(3_000)
+        except Exception:
+            pass
         try:
             pg.evaluate("window.scrollTo(0, document.body.scrollHeight * 0.65)")
             pg.wait_for_timeout(3_500)
         except Exception:
             pass
         br.close()
+    return payloads, urls
+
+
+def fetch_925(date_str=None):
+    """Returns dict(label, bucket, diag); label is None if today's 9:25 backtest row is not there yet."""
+    date_str = date_str or now_ist().strftime("%Y-%m-%d")
+    payloads, urls = collect_payloads()
     diag = dict(n_payloads=len(payloads), urls=urls[:5], labels_seen=[])
     for pl in payloads:
         label, bucket, labels = find_row(pl, date_str)
@@ -149,6 +160,22 @@ def fetch_925(date_str=None):
         if label and bucket is not None:
             return dict(label=label, bucket=bucket, diag=diag)
     return dict(label=None, bucket=None, diag=diag)
+
+
+def fetch_history(hh=9, mm=25):
+    """Every past day's 9:25 row that the backtest page still holds -> {YYYY-MM-DD: bucket}."""
+    out = {}
+    for pl in collect_payloads()[0]:
+        meta = pl.get("metaData") or pl.get("metadata")
+        agg = pl.get("aggregatedStockList") or pl.get("aggregated_stock_list")
+        if isinstance(meta, list) and meta and isinstance(agg, list) and isinstance(meta[0], dict):
+            times = meta[0].get("tradeTimes")
+            if isinstance(times, list) and len(times) == len(agg):
+                for ts, bucket in zip(times, agg):
+                    dt = parse_ts(ts)
+                    if dt and (dt.hour, dt.minute) == (hh, mm) and bucket:
+                        out[dt.strftime("%Y-%m-%d")] = bucket
+    return out
 
 
 def poll_925(start_hms, deadline_hms, every=CHARTINK_POLL_EVERY):

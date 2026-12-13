@@ -1,0 +1,78 @@
+"""Honest answer to 'can ONE stock be picked from the 9:25 list?': replay history, count top-1 hits vs luck."""
+import math
+import numpy as np
+import pandas as pd
+from . import review, scoring
+
+FEATS = review.FEATS + ["since_ref_pct", "list_n"]
+
+
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return 0.0, 0.0
+    p, den = k / n, 1 + z * z / n
+    c, r = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (c - r) / den, (c + r) / den
+
+
+def top1(df, col, label):
+    hits = []
+    for _, g in df.groupby("date"):
+        g = g.dropna(subset=[col])
+        if len(g):
+            hits.append(int(g.loc[g[col].idxmax(), label]))
+    return sum(hits), len(hits)
+
+
+def loo_scores(df, feats, label, min_edge=0.04):
+    """Score every row using weights learned ONLY from the other days (no peeking)."""
+    out = pd.Series(0.0, index=df.index)
+    for d in df["date"].unique():
+        tr, te = df[df["date"] != d], df.index[df["date"] == d]
+        sc = pd.Series(0.0, index=te)
+        for f in feats:
+            a = review.auc(tr.loc[tr[label] == 1, f + "__p"], tr.loc[tr[label] == 0, f + "__p"])
+            if not np.isnan(a) and abs(a - 0.5) >= min_edge:
+                sc += (a - 0.5) * df.loc[te, f + "__p"].fillna(0.5)
+        out.loc[te] = sc
+    return out
+
+
+def report(df, label="win"):
+    df = df.sample(frac=1, random_state=0).reset_index(drop=True)       # random order so ties are not biased
+    feats = [f for f in FEATS if f in df.columns]
+    for f in feats:
+        df[f + "__p"] = df.groupby("date")[f].rank(pct=True)
+    days = df["date"].nunique()
+    per_day = df.groupby("date").agg(list_n=("symbol", "count"), winners=(label, "sum"))
+    any_win = int((per_day["winners"] > 0).sum())
+    random_rate = float((per_day["winners"] / per_day["list_n"]).mean())
+    rows = []
+    for f in feats:                                                       # single feature, sign chosen in-sample (optimistic)
+        a = review.auc(df.loc[df[label] == 1, f + "__p"], df.loc[df[label] == 0, f + "__p"])
+        if np.isnan(a):
+            continue
+        df["_s"] = df[f + "__p"] if a >= 0.5 else -df[f + "__p"]
+        k, n = top1(df, "_s", label)
+        rows.append(dict(feature=f, auc=round(a, 3), top1_hits=k, days=n, top1_rate=round(k / n, 3) if n else np.nan))
+    ftab = pd.DataFrame(rows).sort_values("auc", key=lambda s: (s - 0.5).abs(), ascending=False) if rows else pd.DataFrame()
+    df["loo"] = loo_scores(df, feats, label)
+    k, n = top1(df, "loo", label)
+    lo, hi = wilson(k, n)
+    # the live rule: best SCORE among rows that pass the gates (days with no passer = no trade)
+    ev = [scoring.evaluate(r) for r in df.to_dict("records")]
+    df["rule_pass"] = [e["passed"] for e in ev]
+    df["rule_score"] = [e["score"] if e["passed"] else np.nan for e in ev]
+    rk, rn = top1(df, "rule_score", label)
+    best = ftab.iloc[0] if len(ftab) else None
+    verdict = ("EVIDENCE of an edge" if lo > random_rate else "NO reliable edge shown yet (cannot be told apart from luck)")
+    text = "\n".join([
+        f"BACKFILL REPORT: {days} days, {len(df)} list stocks, success = +5% before -2.5% from the ~9:32 price",
+        f"Days with at least one winner on the list: {any_win}/{days}",
+        f"Random pick hit rate: {random_rate:.0%} (average share of winners in the list)",
+        f"Best single feature (in-sample, optimistic): {best['feature']} AUC {best['auc']}, top-1 hit {best['top1_hits']}/{best['days']}" if best is not None else "No feature results",
+        f"Combined score, leave-one-day-out (honest): top-1 hit {k}/{n} = {k / n:.0%}, 95% range {lo:.0%}-{hi:.0%}" if n else "Combined: not enough days",
+        f"Current gates+score rule: picks on {rn} days, hit {rk}" + (f" ({rk / rn:.0%})" if rn else ""),
+        f"Verdict: {verdict}"])
+    day_tab = df.sort_values("loo", ascending=False).groupby("date").head(1)[["date", "symbol", "loo", label]].sort_values("date")
+    return dict(text=text, features=ftab, per_day=per_day.reset_index(), loo_picks=day_tab, scored=df)

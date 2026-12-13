@@ -9,7 +9,9 @@ OPEN_TIME = "09:15"
 SNAP_TIMES = ["09:20:10", "09:25:10", "09:30:10", "09:45:00", "10:30:00"]   # 09:20/25/30 = the three 5-min bar closes of the scan; 09:30:10 = reference state
 CHARTINK_POLL_START = "09:29:30"    # row cannot exist before 09:30; free plan adds a little delay
 CHARTINK_POLL_EVERY = 30            # seconds
-CHARTINK_DEADLINE = "09:40:00"      # then fall back to our own replica of the scan; EOD fetches the late Chartink row anyway
+CHARTINK_DEADLINE = "10:30:00"      # keep polling the BACKTEST row until then; the live page is never used
+REPLICA_FALLBACK_PICK = False       # True = if the backtest row is late, pick from our own scan after CHARTINK_FALLBACK_AFTER
+CHARTINK_FALLBACK_AFTER = "09:40:00"
 REPLICA_MIN_VOL = 0.2               # own-scan: volume so far / 6-day avg daily volume
 REPLICA_EXTRA_N = 20                # extra own-scan names tracked beside the Chartink list (study only, not pick-eligible)
 REPLICA_FALLBACK_N = 40
@@ -40,6 +42,7 @@ W = dict(vol=20, spike=10, clv=10, atp=8, bidask=8, base=12, breakout=12,
 TARGET_PCT = 5.0              # alert-only levels for the pick
 STOP_PCT = -2.5
 
+UC_ALERTS_ENABLED = False     # a lock-at-UC alert is after the fact (nobody can buy a locked stock); still recorded in watch_ticks.csv for the review
 UC_ALERT_MIN_BAND = 20.0      # "UC LOCKED" Telegram alerts only for stocks that CAN reach 15-20% (5%/10%-band UCs are noise)
 SCHEDULE_LATE_LIMIT = "09:22:00"   # a scheduled run that starts later than this is skipped (its 09:20/09:25 snapshots would be wrong)
 LATE_SNAP_TOLERANCE = 90      # seconds

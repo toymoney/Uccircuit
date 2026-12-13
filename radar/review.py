@@ -56,3 +56,19 @@ def lift(master, label="y15", min_pos=5):
     t = t.sort_values("edge", ascending=False).drop(columns="edge")
     top = ", ".join(f"{r.feature} AUC {r.auc}" for r in t.head(5).itertuples())
     return f"Feature lift ({pos_n} winners / {len(m)} stocks, AUC 0.5 = useless): {top}", t
+
+
+def entry_outcome(mc, from_ts, entry_px, prev_close, uc, target=5.0, stop=-2.5):
+    """Realistic trade test: enter at entry_px, did +target% come before -stop%? (same-candle ties count as stop first)."""
+    a = mc[mc["ts"] >= from_ts].reset_index(drop=True)
+    if a.empty or not entry_px or not prev_close:
+        return {}
+    ti = a.index[a["high"] >= entry_px * (1 + target / 100)]
+    si = a.index[a["low"] <= entry_px * (1 + stop / 100)]
+    t, s = (int(ti[0]) if len(ti) else None), (int(si[0]) if len(si) else None)
+    hi = float(a["high"].max())
+    return dict(y5=int(t is not None), win=int(t is not None and (s is None or t < s)), stop_first=int(s is not None and (t is None or s <= t)),
+                min_to_target=int((a["ts"][t] - from_ts).total_seconds() // 60) if t is not None else np.nan,
+                hi_vs_entry=round((hi / entry_px - 1) * 100, 2), hi_vs_prev=round((hi / prev_close - 1) * 100, 2),
+                close_vs_entry=round((float(a["close"].iloc[-1]) / entry_px - 1) * 100, 2),
+                y_uc=int(uc > 0 and hi >= uc - 0.01), y15=int(hi / prev_close - 1 >= 0.15), y10_entry=int(hi / entry_px - 1 >= 0.10))

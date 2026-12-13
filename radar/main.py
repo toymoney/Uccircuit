@@ -160,10 +160,11 @@ def _list_and_features(up, d, date, sym2key, sym2name, s1_by_sym, sec1, sector_m
         res = dict(label=old.get("label"), found_at=old.get("found_at", "earlier run"), polls=old.get("polls", 0),
                    bucket=json.load(open(d / "chartink_raw_bucket.json")), diag=old.get("diag", {}))
     else:
-        res = chartink.poll_925(CHARTINK_POLL_START, CHARTINK_DEADLINE)
+        res = chartink.poll_925(CHARTINK_POLL_START, CHARTINK_FALLBACK_AFTER if REPLICA_FALLBACK_PICK else CHARTINK_DEADLINE)
     fallback = res is None
-    if fallback and not rep_syms:
-        tg(f"RADAR {date}: Chartink 9:25 row not there by {CHARTINK_DEADLINE} and our own scan found nothing. Market data recorded; EOD will retry Chartink.")
+    if fallback and not (REPLICA_FALLBACK_PICK and rep_syms):
+        tg(f"RADAR {date}: the Chartink BACKTEST 9:25 row did not appear by {CHARTINK_FALLBACK_AFTER if REPLICA_FALLBACK_PICK else CHARTINK_DEADLINE}. "
+           f"No pick today (the live page and our own scan are not used). Market data is recorded; EOD will fetch the row for the review.")
         return None, None, None
     if res:
         syms, dropped = chartink.extract_symbols(res["bucket"])
@@ -239,7 +240,7 @@ def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, re
         if v.get("sector"):
             cl[v["sector"]] = cl.get(v["sector"], 0) + 1
     theme = ", ".join(f"{k} {n}" for k, n in sorted(cl.items(), key=lambda kv: -kv[1])[:3])
-    L = [f"RADAR {today_str()} | Chartink 9:25 row (the 9:25-9:30 candle): {res['found_at']}" + (f" (poll #{res['polls']})" if res.get("polls") else ""),
+    L = [f"RADAR {today_str()} | Chartink BACKTEST row '{res.get('label') or 'n/a'}' (the 9:25-9:30 candle), found {res['found_at']}" + (f" (poll #{res['polls']})" if res.get("polls") else ""),
          f"Chartink list {len(valid)} ({len(parsed)} parsed, {len(unmatched)} unmatched) | own scan {len(rep_syms)} | overlap {ov}" + ("  ** FALLBACK: picking from own scan **" if fallback else ""),
          f"Themes in list: {theme or 'n/a'}" + (f" | unmatched: {', '.join(unmatched[:6])}" if unmatched else ""),
          f"Market: {b['traded']} traded of {b['instruments']}, up {b['up']} / down {b['down']}, UC {b['at_uc']}, >=10% {b['ge10']}, 20%-band {b['band20']}",
@@ -290,7 +291,7 @@ def track(up, d, watch, sym2key, avg, best, eq, sector_map):
                              buy_qty=r["buy_qty"], sell_qty=r["sell_qty"], ba_ratio=r["ba_ratio"], b1p=r["b1p"], b1q=r["b1q"],
                              a1p=r["a1p"], a1q=r["a1q"], bid5_qty=r["bid5_qty"], ask5_qty=r["ask5_qty"],
                              bid5_orders=r["bid5_orders"], ask5_orders=r["ask5_orders"], high=r["high"], low=r["low"], at_uc=r["at_uc"]))
-            if r["at_uc"] and r["band_pct"] >= UC_ALERT_MIN_BAND and f"uc:{s}" not in fired:
+            if UC_ALERTS_ENABLED and r["at_uc"] and r["band_pct"] >= UC_ALERT_MIN_BAND and f"uc:{s}" not in fired:
                 fired.add(f"uc:{s}"); tg(f"UC LOCKED: {s} at {r['ltp']} ({r['chg_pct']}%) {ts}")
             if best and s == best["symbol"] and entry:
                 mv = (r["ltp"] / entry - 1) * 100
