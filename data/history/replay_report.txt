@@ -1,10 +1,15 @@
 REPLAY (lists rebuilt from Upstox candles, approximate; 1727 stocks scanned, 0 skipped)
+Rows kept 2061 of 2504 matched stock-days; dropped: {'daily history missing/short': 419, 'no minute candles': 0, 'other': 24}
 2026-12-10: real 35, rebuilt 37, in both 31 (89% of real list found)
+  missed: TEMPSENS (09:20 close 554.1 not above 09:15 close 554.4); TRANSPORTATION (not an Upstox equity); VIKRAN (09:20 close 53 not above 09:15 close 53); VOLTAMP (avg volume below 30000)
 2026-12-11: real 41, rebuilt 35, in both 27 (66% of real list found)
-BACKFILL REPORT: 40 days, 1736 list stocks, success = +5% before -2.5% from the ~9:32 price
-Days with at least one winner on the list: 34/40
-Random pick hit rate: 10% (average share of winners in the list)
-Best single feature (in-sample, optimistic): ref_vs_vwap_pct AUC 0.624, top-1 hit 12/40
-Combined score, leave-one-day-out (honest): top-1 hit 9/40 = 22%, 95% range 12%-38%
-Current gates+score rule: picks on 35 days, hit 8 (23%)
-Verdict: EVIDENCE of an edge
+  missed: ARIHANTSUP (avg volume below 30000); AZAD (09:20 close 2720.3 not above 09:15 close 2720.3); CERA (avg volume below 30000); DPWIRES (avg volume below 30000); HESTERBIO (avg volume below 30000); KALYANIFRG (avg volume below 30000); MODINATUR (avg volume below 30000); ORICONENT (09:25 volume 125681 not above SMA15 133881); SAKSOFT (09:25 close 169.58 not above 09:20 close 169.59); SANOFI (avg volume below 30000); SRD (09:20 volume 3432 not above SMA15 3486); STEELCAS (09:20 volume 232 not above SMA15 585); TRANSPORTATION (not an Upstox equity); VOGL (09:15 close 29.06 not above previous close 29.09)
+BACKFILL REPORT: 40 days, 2061 list stocks, success = +5% before -2.5% from the ~9:32 price
+Days with at least one winner on the list: 36/40
+Random pick hit rate: 11% (average share of winners in the list)
+Best single feature (in-sample, optimistic): ref_vs_vwap_pct AUC 0.604, top-1 hit 5/40
+Combined score, leave-one-day-out (honest): top-1 hit 7/40 = 18%, 95% range 9%-32%
+Current gates+score rule: picks on 35 days, hit 10 (29%)
+Break-even win rate for +5%/-2.5% after 0.25% costs: 37%. Expected return per trade (%): random -0.44, honest top-1 pick -0.98 (range -1.87 to -0.09)
+Best setting: r_3_1.5 -> -0.45% per trade (range -1.07 to 0.16)
+Verdict: NO reliable edge shown yet (cannot be told apart from luck)
