@@ -18,8 +18,18 @@ REPLAY_DAYS = 40            # calendar-day look-back is derived from this (tradi
 MIN_AVG_VOL = 30000         # skip stocks that never trade enough to matter (6-day average shares)
 
 
+def _clean(mc):
+    """Always a time-sorted frame with a real tz-aware 'ts' column (empty windows turn it into text otherwise)."""
+    if mc is None or len(mc) == 0 or "ts" not in mc:
+        return pd.DataFrame(columns=["ts", "open", "high", "low", "close", "volume"])
+    mc = mc.copy()
+    mc["ts"] = pd.to_datetime(mc["ts"], utc=True).dt.tz_convert(IST)
+    return mc.drop_duplicates("ts").sort_values("ts").reset_index(drop=True)
+
+
 def five_min(mc):
-    if mc is None or mc.empty:
+    mc = _clean(mc)
+    if mc.empty:
         return pd.DataFrame(columns=["ts", "close", "volume"])
     g = mc.set_index("ts").groupby(pd.Grouper(freq="5min", origin="start_day"))
     b = pd.DataFrame({"close": g["close"].last(), "volume": g["volume"].sum()}).dropna(subset=["close"]).reset_index()
@@ -59,7 +69,8 @@ def minute_windows(up, key, frm, to, step=27):
         except Exception:
             pass
         cur = e + timedelta(days=1)
-    return pd.concat(parts).drop_duplicates("ts").sort_values("ts").reset_index(drop=True) if parts else pd.DataFrame()
+    parts = [p for p in parts if len(p)]
+    return _clean(pd.concat(parts)) if parts else _clean(None)
 
 
 def run_replay(up=None, n_days=REPLAY_DAYS, symbols=None):
@@ -76,17 +87,27 @@ def run_replay(up=None, n_days=REPLAY_DAYS, symbols=None):
     frm = (pd.Timestamp(to) - timedelta(days=int(n_days * 1.5) + 4)).strftime("%Y-%m-%d")
     log(f"replay: {len(pool)} stocks (dropped {len(big)} large caps), {frm} -> {to}")
 
+    failed = []
+
     def one(s):
-        mc = minute_windows(up, sym2key[s], frm, to)
-        dates = scan_dates(mc)
-        return s, dates, {d: mc[mc["ts"].dt.date == pd.Timestamp(d).date()] for d in dates}
+        try:                                   # one bad stock must never stop the whole run
+            mc = minute_windows(up, sym2key[s], frm, to)
+            dates = scan_dates(mc)
+            return s, dates, {d: mc[mc["ts"].dt.date == pd.Timestamp(d).date()] for d in dates}
+        except Exception as e:
+            failed.append(f"{s}: {type(e).__name__}")
+            return s, [], {}
 
     flagged, minute = {}, {}
     with ThreadPoolExecutor(max_workers=8) as ex:
-        for s, dates, mcs in ex.map(one, pool):
+        for n, (s, dates, mcs) in enumerate(ex.map(one, pool), 1):
+            if n % 200 == 0:
+                log(f"replay progress: {n}/{len(pool)} stocks, {sum(len(v) for v in flagged.values())} stock-days matched so far")
             for d in dates:
                 flagged.setdefault(d, []).append(s)
                 minute[(d, s)] = mcs[d]
+    if failed:
+        log(f"replay: {len(failed)} stocks skipped ({failed[:5]})")
     days = sorted(flagged)[-n_days:]
     log(f"replay: {len(days)} days with matches, {sum(len(flagged[d]) for d in days)} stock-days")
     syms = sorted({s for d in days for s in flagged[d]})
@@ -123,7 +144,7 @@ def run_replay(up=None, n_days=REPLAY_DAYS, symbols=None):
     rep = analysis.report(df)
     rep["features"].to_csv(HIST / "replay_feature_auc.csv", index=False)
     rep["per_day"].to_csv(HIST / "replay_per_day.csv", index=False)
-    text = "REPLAY (lists rebuilt from Upstox candles, approximate)\n" + "\n".join(check or ["No real Chartink lists stored to compare against yet."]) + "\n" + rep["text"]
+    text = f"REPLAY (lists rebuilt from Upstox candles, approximate; {len(pool)} stocks scanned, {len(failed)} skipped)\n" + "\n".join(check or ["No real Chartink lists stored to compare against yet."]) + "\n" + rep["text"]
     (HIST / "replay_report.txt").write_text(text)
     tg(text)
     tg_doc(HIST / "replay_feature_auc.csv", "feature strength (replay)")
