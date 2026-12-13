@@ -1,0 +1,32 @@
+name: radar-backfill
+# Replays the 9:25 backtest lists the Chartink page still holds, measures what happened next, and sends the report.
+# Runs by itself every Saturday 11:00 IST (cron 05:30 UTC); it can also be started once by hand. Needs a valid Upstox token that day.
+on:
+  schedule:
+    - cron: '30 5 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  TZ: Asia/Kolkata
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: |
+          pip install -r requirements.txt
+          python -m playwright install chromium
+      - name: Backfill and report
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          CHARTINK_URL: ${{ secrets.CHARTINK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m radar.backfill
+      - name: Save recorded data even if the job failed
+        if: always()
+        run: python -m radar.main --mode save
