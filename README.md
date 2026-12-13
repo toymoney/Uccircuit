@@ -25,6 +25,12 @@ The watchdog restarts the morning job (from 09:08 until 13:00) or the EOD job (1
 Only manual item: the Upstox token (below). A scheduled run that starts after 09:22 is left to the watchdog; manual `check` runs are optional.
 GitHub disables scheduled workflows in a repo with no activity for 60 days; the daily data commits keep it active, but if you ever get GitHub's "scheduled workflows disabled" email, re-enable them once.
 
+## Chartink source: backtest 9:25 row only
+The radar reads only the `<today> 9:25 am` row of the scan's **Backtest Results** table (it taps that button like you do). It never reads the live "Run Scan" page, which keeps changing and gave wrong names in the old script. If the row hasn't appeared by 10:30 there is no pick that day (the end-of-day job fetches the row for the review). `REPLICA_FALLBACK_PICK` in `config.py` can allow picking from our own scan instead, but it is off.
+
+## Can ONE stock be picked from the 9:25 list? (history backfill)
+`radar-backfill` (Saturdays 11:00 IST, or run once by hand; needs a valid Upstox token that day) replays every past 9:25 backtest row the Chartink page still holds, pulls each stock's 1-minute candles, and measures what happened after ~9:32: success = +5% before -2.5%. It reports days with at least one winner, the random-pick hit rate, the best single feature, a leave-one-day-out combined ranking (no peeking), and the current rule. Verdict is "EVIDENCE of an edge" only if the honest top-1 range beats the random rate. Files: `data/history/{dataset,lists,feature_auc,per_day,report}`.
+
 ## What your Chartink scan really is
 3 consecutive rising **5-minute** closes (bars opening 9:15, 9:20, 9:25 -> through 9:30), each bar's volume above its 15-bar average (which reaches back into yesterday's quiet afternoon, so it is weak at the open), market cap < 20,000 Cr. `replica_scan` rebuilds the price part for the whole market from the 09:20/09:25/09:30 snapshots plus volume vs the 6-day average. It is tracked beside the Chartink list (study only) and becomes the fallback list if Chartink's row hasn't appeared by 09:40. EOD fetches the late Chartink row for the record either way.
 
