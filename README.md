@@ -31,6 +31,9 @@ The radar reads only the `<today> 9:25 am` row of the scan's **Backtest Results*
 ## Can ONE stock be picked from the 9:25 list? (history backfill)
 `radar-backfill` (Saturdays 11:00 IST, or run once by hand; needs a valid Upstox token that day) replays every past 9:25 backtest row the Chartink page still holds, pulls each stock's 1-minute candles, and measures what happened after ~9:32: success = +5% before -2.5%. It reports days with at least one winner, the random-pick hit rate, the best single feature, a leave-one-day-out combined ranking (no peeking), and the current rule. Verdict is "EVIDENCE of an edge" only if the honest top-1 range beats the random rate. Files: `data/history/{dataset,lists,feature_auc,per_day,report}`.
 
+## Getting enough days: `radar-replay`
+Chartink's backtest page only keeps the last ~2 sessions, so `radar-backfill` alone gives 2 days. `radar-replay` rebuilds ~40 past days of your scan from Upstox 1-minute candles (3 rising 5-min closes + volume above its 15-bar average; Nifty 100 + Midcap 150 dropped as the stand-in for market cap < 20,000 Cr) and runs the same report. It prints how much of each REAL list it recovered, so you can see how faithful the rebuild is. Start it once by hand with a fresh token (it can take 1-2 hours); it repeats Sundays 11:00 IST. The daily job adds one real day every morning.
+
 ## What your Chartink scan really is
 3 consecutive rising **5-minute** closes (bars opening 9:15, 9:20, 9:25 -> through 9:30), each bar's volume above its 15-bar average (which reaches back into yesterday's quiet afternoon, so it is weak at the open), market cap < 20,000 Cr. `replica_scan` rebuilds the price part for the whole market from the 09:20/09:25/09:30 snapshots plus volume vs the 6-day average. It is tracked beside the Chartink list (study only) and becomes the fallback list if Chartink's row hasn't appeared by 09:40. EOD fetches the late Chartink row for the record either way.
 
