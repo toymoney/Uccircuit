@@ -1,0 +1,85 @@
+{
+ "label": "14-12-2026 09:25 AM IST",
+ "found_at": "09:31:52",
+ "polls": 3,
+ "parsed": [
+  "ADFFOODS",
+  "VINYLINDIA",
+  "MENNPIS",
+  "GOKEX",
+  "RSYSTEMS",
+  "JYOTHYLAB",
+  "MBLINFRA",
+  "TECHNOE"
+ ],
+ "valid": [
+  "ADFFOODS",
+  "VINYLINDIA",
+  "MENNPIS",
+  "GOKEX",
+  "RSYSTEMS",
+  "JYOTHYLAB",
+  "MBLINFRA",
+  "TECHNOE"
+ ],
+ "unmatched": [],
+ "dropped_tokens": [
+  "SMALLCAP",
+  "FMCG",
+  "CHEMICALS",
+  "AUTO",
+  "MIDCAP",
+  "READYMADE GARMENTS/APPARELS",
+  "I.T",
+  "REALTY"
+ ],
+ "meta": {
+  "ADFFOODS": {
+   "cap": "Smallcap",
+   "sector": "FMCG"
+  },
+  "VINYLINDIA": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "MENNPIS": {
+   "cap": "Smallcap",
+   "sector": "Auto"
+  },
+  "GOKEX": {
+   "cap": "Midcap",
+   "sector": "Readymade Garments/Apparels"
+  },
+  "RSYSTEMS": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  },
+  "JYOTHYLAB": {
+   "cap": "Midcap",
+   "sector": "FMCG"
+  },
+  "MBLINFRA": {
+   "cap": "Smallcap",
+   "sector": "Realty"
+  },
+  "TECHNOE": {
+   "cap": "Midcap",
+   "sector": "Realty"
+  }
+ },
+ "diag": {
+  "n_payloads": 2,
+  "urls": [
+   "https://chartink.com/screener/process",
+   "https://chartink.com/backtest/process"
+  ],
+  "labels_seen": [
+   "2026-12-11 15:15",
+   "2026-12-11 15:20",
+   "2026-12-11 15:25",
+   "2026-12-14 09:15",
+   "2026-12-14 09:20",
+   "2026-12-14 09:25"
+  ]
+ }
+}
