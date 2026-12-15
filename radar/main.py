@@ -70,6 +70,12 @@ def _mark(d, name):
     (d / name).write_text(now_ist().isoformat())
 
 
+def _empty_rep():
+    """Typed empty replica-scan frame (object-dtype empties break boolean filtering)."""
+    return pd.DataFrame({"symbol": pd.Series(dtype=str), "passed": pd.Series(dtype=bool),
+                         "rise3": pd.Series(dtype=bool), "vol_ratio": pd.Series(dtype=float)})
+
+
 def run_morning(up=None):
     """Wrapper: idempotent + resumable. 'morning_done.txt' is written on every normal exit (including holiday /
     no-list); a crash or timeout leaves it absent, so the watchdog restarts the job and the body resumes from the files."""
@@ -129,7 +135,7 @@ def _morning(up, d, date):
         sec1 = universe.sector_stats(s1, sector_map)
         save_csv(sec1, d / f"sectors_{lab}.csv")
     s1_by_sym = s1.set_index("symbol").to_dict("index")
-    rep = universe.replica_scan(snaps, bhav, REPLICA_MIN_VOL) if len(snaps) == 3 and late_max <= LATE_SNAP_TOLERANCE else pd.DataFrame(columns=["symbol", "passed", "rise3", "vol_ratio"])
+    rep = universe.replica_scan(snaps, bhav, REPLICA_MIN_VOL) if len(snaps) == 3 and late_max <= LATE_SNAP_TOLERANCE else _empty_rep()
     save_csv(rep[rep["rise3"]], d / "replica_scan_0930.csv")
     rep_pass = rep[rep["passed"]].sort_values("vol_ratio", ascending=False)
     rep_syms = [x for x in rep_pass["symbol"] if x in sym2key]
