@@ -2,7 +2,7 @@ name: radar-morning
 # GitHub cron is UTC-only. Times below are written as UTC with the IST equivalent; all code and logs use IST (TZ below).
 on:
   schedule:
-    - cron: '35 3 * * 1-5'      # 09:05 IST Mon-Fri. If this run is late/dropped/crashes, radar-watchdog restarts it automatically.
+    - cron: '0 3 * * 1-5'       # 08:30 IST Mon-Fri (early on purpose: GitHub cron often starts 15-45 min late; the job waits until 09:16:30). If late/dropped/crashes, radar-watchdog restarts it.
   workflow_dispatch:
     inputs:
       mode:
