@@ -1,0 +1,250 @@
+{
+ "label": "15-12-2026 09:25 AM IST",
+ "found_at": "10:38:59",
+ "polls": 1,
+ "parsed": [
+  "ASIANHOTNR",
+  "BASF",
+  "THOMASCOOK",
+  "IFBIND",
+  "ANUHPHR",
+  "GNRL",
+  "CENTUM",
+  "HLEGLAS",
+  "SUPERHOUSE",
+  "SUPTANERY",
+  "POONAWALLA",
+  "BI",
+  "PARACABLES",
+  "SHILCTECH",
+  "ITDC",
+  "BFUTILITIE",
+  "SPARC",
+  "TAMBOLIIN",
+  "PGEL",
+  "KPEL",
+  "RPEL",
+  "PARAGMILK",
+  "ELGIRUBCO",
+  "SKYGOLD",
+  "ARTEMISMED",
+  "MODTHREAD",
+  "EPIGRAL",
+  "MARKOLINES",
+  "PRUDENT",
+  "AGARWALEYE",
+  "ADVANCE",
+  "CMPDI",
+  "OMPOWER",
+  "BLSPOLY"
+ ],
+ "valid": [
+  "ASIANHOTNR",
+  "BASF",
+  "THOMASCOOK",
+  "IFBIND",
+  "ANUHPHR",
+  "GNRL",
+  "CENTUM",
+  "HLEGLAS",
+  "SUPERHOUSE",
+  "SUPTANERY",
+  "POONAWALLA",
+  "BI",
+  "PARACABLES",
+  "SHILCTECH",
+  "ITDC",
+  "BFUTILITIE",
+  "SPARC",
+  "TAMBOLIIN",
+  "PGEL",
+  "KPEL",
+  "RPEL",
+  "PARAGMILK",
+  "ELGIRUBCO",
+  "SKYGOLD",
+  "ARTEMISMED",
+  "MODTHREAD",
+  "EPIGRAL",
+  "MARKOLINES",
+  "PRUDENT",
+  "AGARWALEYE",
+  "ADVANCE",
+  "CMPDI",
+  "OMPOWER",
+  "BLSPOLY"
+ ],
+ "unmatched": [],
+ "dropped_tokens": [
+  "SMALLCAP",
+  "SERVICES",
+  "MIDCAP",
+  "CHEMICALS",
+  "MISCELLANEOUS",
+  "CONSUMER DISCRETIONARY",
+  "HEALTHCARE",
+  "ENERGY",
+  "AEROSPACE & DEFENCE",
+  "INDUSTRIALS",
+  "FINANCIALS",
+  "POWER & UTILITIES",
+  "REALTY",
+  "BUILDING MATERIALS",
+  "FMCG",
+  "TEXTILES",
+  "PLASTIC PRODUCTS"
+ ],
+ "meta": {
+  "ASIANHOTNR": {
+   "cap": "Smallcap",
+   "sector": "Services"
+  },
+  "BASF": {
+   "cap": "Midcap",
+   "sector": "Chemicals"
+  },
+  "THOMASCOOK": {
+   "cap": "Midcap",
+   "sector": "Miscellaneous"
+  },
+  "IFBIND": {
+   "cap": "Smallcap",
+   "sector": "Consumer Discretionary"
+  },
+  "ANUHPHR": {
+   "cap": "Smallcap",
+   "sector": "Healthcare"
+  },
+  "GNRL": {
+   "cap": "Smallcap",
+   "sector": "Energy"
+  },
+  "CENTUM": {
+   "cap": "Midcap",
+   "sector": "Aerospace & Defence"
+  },
+  "HLEGLAS": {
+   "cap": "Smallcap",
+   "sector": "Industrials"
+  },
+  "SUPERHOUSE": {
+   "cap": "Smallcap",
+   "sector": "Consumer Discretionary"
+  },
+  "SUPTANERY": {
+   "cap": "Smallcap",
+   "sector": "Consumer Discretionary"
+  },
+  "POONAWALLA": {
+   "cap": "Smallcap",
+   "sector": "Financials"
+  },
+  "BI": {
+   "cap": "Smallcap",
+   "sector": "Industrials"
+  },
+  "PARACABLES": {
+   "cap": "Smallcap",
+   "sector": "Industrials"
+  },
+  "SHILCTECH": {
+   "cap": "Smallcap",
+   "sector": "Industrials"
+  },
+  "ITDC": {
+   "cap": "Midcap",
+   "sector": "Services"
+  },
+  "BFUTILITIE": {
+   "cap": "Smallcap",
+   "sector": "Power & Utilities"
+  },
+  "SPARC": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "TAMBOLIIN": {
+   "cap": "Smallcap",
+   "sector": "Financials"
+  },
+  "PGEL": {
+   "cap": "Midcap",
+   "sector": "Consumer Discretionary"
+  },
+  "KPEL": {
+   "cap": "Smallcap",
+   "sector": "Realty"
+  },
+  "RPEL": {
+   "cap": "Midcap",
+   "sector": "Building Materials"
+  },
+  "PARAGMILK": {
+   "cap": "Smallcap",
+   "sector": "FMCG"
+  },
+  "ELGIRUBCO": {
+   "cap": "Smallcap",
+   "sector": "FMCG"
+  },
+  "SKYGOLD": {
+   "cap": "Midcap",
+   "sector": "Consumer Discretionary"
+  },
+  "ARTEMISMED": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "MODTHREAD": {
+   "cap": "Smallcap",
+   "sector": "Textiles"
+  },
+  "EPIGRAL": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "MARKOLINES": {
+   "cap": "Smallcap",
+   "sector": "Realty"
+  },
+  "PRUDENT": {
+   "cap": "Midcap",
+   "sector": "Financials"
+  },
+  "AGARWALEYE": {
+   "cap": "Midcap",
+   "sector": "Healthcare"
+  },
+  "ADVANCE": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "CMPDI": {
+   "cap": "Midcap",
+   "sector": "Miscellaneous"
+  },
+  "OMPOWER": {
+   "cap": "Smallcap",
+   "sector": "Realty"
+  },
+  "BLSPOLY": {
+   "cap": "Smallcap",
+   "sector": "Plastic products"
+  }
+ },
+ "diag": {
+  "n_payloads": 2,
+  "urls": [
+   "https://chartink.com/screener/process",
+   "https://chartink.com/backtest/process"
+  ],
+  "labels_seen": [
+   "2026-12-14 15:15",
+   "2026-12-14 15:20",
+   "2026-12-14 15:25",
+   "2026-12-15 09:15",
+   "2026-12-15 09:20",
+   "2026-12-15 09:25"
+  ]
+ }
+}
