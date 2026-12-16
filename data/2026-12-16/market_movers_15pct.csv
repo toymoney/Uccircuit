@@ -1,0 +1,6 @@
+symbol,prev_close,high,ltp,hi_vs_prev,chg_pct,at_uc,band_pct,turnover_cr,in_chartink
+SICALLOG,77.88,89.7,84.0,15.18,7.86,False,20.0,1.521,False
+CHEMCRUX,77.51,93.01,89.0,20.0,14.82,False,20.0,1.333,False
+DHATRE,3.56,4.27,3.53,19.94,-0.84,False,20.0,0.014,False
+ARCOTECH,1.0,10.66,9.66,966.0,866.0,False,10.0,0.061,False
+DHARAN,0.06,0.07,0.07,16.67,16.67,True,0.0,0.133,False
