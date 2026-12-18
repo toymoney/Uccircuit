@@ -1,0 +1,136 @@
+{
+ "label": "18-12-2026 09:25 AM IST",
+ "found_at": "09:31:51",
+ "polls": 3,
+ "parsed": [
+  "JAYKAY",
+  "RALLIS",
+  "DEEPAKFERT",
+  "TATACHEM",
+  "UNICHEMLAB",
+  "SBCL",
+  "RCF",
+  "ENGINERSIN",
+  "NITINSPIN",
+  "UTTAMSUGAR",
+  "ACE",
+  "ZUARI",
+  "DHRUV",
+  "KRSNAA",
+  "PARADEEP",
+  "KRN"
+ ],
+ "valid": [
+  "JAYKAY",
+  "RALLIS",
+  "DEEPAKFERT",
+  "TATACHEM",
+  "UNICHEMLAB",
+  "SBCL",
+  "RCF",
+  "ENGINERSIN",
+  "NITINSPIN",
+  "UTTAMSUGAR",
+  "ACE",
+  "ZUARI",
+  "DHRUV",
+  "KRSNAA",
+  "PARADEEP",
+  "KRN"
+ ],
+ "unmatched": [],
+ "dropped_tokens": [
+  "SMALLCAP",
+  "AEROSPACE & DEFENCE",
+  "CHEMICALS",
+  "MIDCAP",
+  "HEALTHCARE",
+  "METALS & MINING",
+  "REALTY",
+  "TEXTILES",
+  "FMCG",
+  "INDUSTRIALS",
+  "MISCELLANEOUS"
+ ],
+ "meta": {
+  "JAYKAY": {
+   "cap": "Smallcap",
+   "sector": "Aerospace & Defence"
+  },
+  "RALLIS": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "DEEPAKFERT": {
+   "cap": "Midcap",
+   "sector": "Chemicals"
+  },
+  "TATACHEM": {
+   "cap": "Midcap",
+   "sector": "Chemicals"
+  },
+  "UNICHEMLAB": {
+   "cap": "Smallcap",
+   "sector": "Healthcare"
+  },
+  "SBCL": {
+   "cap": "Midcap",
+   "sector": "Metals & Mining"
+  },
+  "RCF": {
+   "cap": "Midcap",
+   "sector": "Chemicals"
+  },
+  "ENGINERSIN": {
+   "cap": "Midcap",
+   "sector": "Realty"
+  },
+  "NITINSPIN": {
+   "cap": "Smallcap",
+   "sector": "Textiles"
+  },
+  "UTTAMSUGAR": {
+   "cap": "Smallcap",
+   "sector": "FMCG"
+  },
+  "ACE": {
+   "cap": "Midcap",
+   "sector": "Industrials"
+  },
+  "ZUARI": {
+   "cap": "Smallcap",
+   "sector": "Chemicals"
+  },
+  "DHRUV": {
+   "cap": "Smallcap",
+   "sector": "Miscellaneous"
+  },
+  "KRSNAA": {
+   "cap": "Smallcap",
+   "sector": "Healthcare"
+  },
+  "PARADEEP": {
+   "cap": "Midcap",
+   "sector": "Chemicals"
+  },
+  "KRN": {
+   "cap": "Midcap",
+   "sector": "Industrials"
+  }
+ },
+ "diag": {
+  "n_payloads": 2,
+  "urls": [
+   "https://chartink.com/screener/process",
+   "https://chartink.com/backtest/process"
+  ],
+  "labels_seen": [
+   "2026-12-17 15:15",
+   "2026-12-17 15:20",
+   "2026-12-17 15:25",
+   "2026-12-18 09:15",
+   "2026-12-18 09:20",
+   "2026-12-18 09:25"
+  ]
+ }
+}
