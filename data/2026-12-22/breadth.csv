@@ -1,0 +1,2 @@
+snap,ts,instruments,with_price,traded,traded_ge_1cr,up,down,at_uc,at_lc,ge5,ge10,ge15,le_m5,band20,median_chg,total_turnover_cr
+eod,01:20:37,3251,3247,3113,1525,961,2091,53,92,98,18,8,143,2262,-0.97,121492.1
