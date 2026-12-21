@@ -1,0 +1,70 @@
+{
+ "label": "21-12-2026 09:25 AM IST",
+ "found_at": "09:31:52",
+ "polls": 3,
+ "parsed": [
+  "MADHUCON",
+  "SASKEN",
+  "NIBE",
+  "MIDHANI",
+  "PARAS",
+  "DIGITIDE"
+ ],
+ "valid": [
+  "MADHUCON",
+  "SASKEN",
+  "NIBE",
+  "MIDHANI",
+  "PARAS",
+  "DIGITIDE"
+ ],
+ "unmatched": [],
+ "dropped_tokens": [
+  "SMALLCAP",
+  "REALTY",
+  "I.T",
+  "AEROSPACE & DEFENCE",
+  "MIDCAP"
+ ],
+ "meta": {
+  "MADHUCON": {
+   "cap": "Smallcap",
+   "sector": "Realty"
+  },
+  "SASKEN": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  },
+  "NIBE": {
+   "cap": "Smallcap",
+   "sector": "Aerospace & Defence"
+  },
+  "MIDHANI": {
+   "cap": "Midcap",
+   "sector": "Aerospace & Defence"
+  },
+  "PARAS": {
+   "cap": "Midcap",
+   "sector": "Aerospace & Defence"
+  },
+  "DIGITIDE": {
+   "cap": "Smallcap",
+   "sector": "I.T"
+  }
+ },
+ "diag": {
+  "n_payloads": 2,
+  "urls": [
+   "https://chartink.com/screener/process",
+   "https://chartink.com/backtest/process"
+  ],
+  "labels_seen": [
+   "2026-12-18 15:15",
+   "2026-12-18 15:20",
+   "2026-12-18 15:25",
+   "2026-12-21 09:15",
+   "2026-12-21 09:20",
+   "2026-12-21 09:25"
+  ]
+ }
+}
