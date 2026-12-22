@@ -239,6 +239,8 @@ def track(up, d, watch, sym2key, avg, best, eq, sector_map):
     last_vol, hist = {}, {}
     entry = best.get("now_ltp") if best else None
     wl = set(watch)
+    if best:
+        fired.add(f"pick:{best['symbol']}")           # never repeat the 9:30 pick as a live signal
     prev_sweep, last_sweep, last_sync, errs, handoff_failed = None, 0.0, _t.time(), 0, False
     while True:
         try:

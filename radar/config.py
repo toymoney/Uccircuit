@@ -54,7 +54,7 @@ ALERT_SURGE_WINDOW_MIN = 5
 ALERT_MIN_BAND = 10.0             # ignore 5%-band stocks for surge / volume alerts
 ALERT_VOL_X = 10.0                # last-minute volume as a multiple of the stock's average minute -> VOLUME BURST (with price up)
 SWEEP_EVERY = 180                 # seconds between whole-market checks for NEW movers not on the 9:25 list
-SWEEP_MIN_CHG = 8.0               # % vs previous close a new mover must have reached
+SWEEP_MIN_CHG = 5.0               # new mover must be at least this % up
 SWEEP_RISE_PTS = 3.0              # ...or jumped by this many points since the previous sweep
 SWEEP_MIN_TURNOVER_CR = 1.0
 SWEEP_MAX_PER_RUN = 6             # max new-mover alerts per sweep
@@ -72,3 +72,10 @@ EOD_MIN_PRICE = 20.0
 EOD_MIN_TURNOVER_CR = 2.0
 EOD_MIN_CHG = 8.0                 # strong closer: at least this % up for the day ...
 EOD_NEAR_HIGH_PCT = 2.0           # ... and closing within this % of the day's high (stocks closing AT upper circuit always qualify)
+
+# BUY-signal conditions (alerts send ONLY 'BUY <SYMBOL> for UC'; nothing informational)
+ALERT_MAX_PER_DAY = 2             # at most this many BUY signals a day from the live tracker (the 9:30 pick is separate)
+ALERT_MIN_CHG = 3.0               # day gain must be within [ALERT_MIN_CHG, ALERT_MAX_CHG] % (not flat, not already extended)
+ALERT_MAX_CHG = 12.0
+ALERT_MIN_ROOM = 8.0              # at least this many % still left to the upper circuit
+ALERT_MIN_TURNOVER_CR = 2.0
