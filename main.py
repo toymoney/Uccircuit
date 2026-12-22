@@ -4,11 +4,17 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import numpy as np
 import pandas as pd
-from . import chartink, events, universe, features, scoring, review
+from . import events, universe, features, scoring, review, alerts, scan
 from .config import *
 from .upstox import Upstox, TokenError
 from .util import now_ist, today_str, at, past, wait_until, day_dir, log, tg, tg_doc, git_sync
 import time as _t
+
+_T0 = _t.time()
+
+
+class HandOff(Exception):
+    """Raised when a fresh job has been started to continue tracking (GitHub's 6-hour job limit)."""
 
 
 def save_csv(df, path):
@@ -70,12 +76,6 @@ def _mark(d, name):
     (d / name).write_text(now_ist().isoformat())
 
 
-def _empty_rep():
-    """Typed empty replica-scan frame (object-dtype empties break boolean filtering)."""
-    return pd.DataFrame({"symbol": pd.Series(dtype=str), "passed": pd.Series(dtype=bool),
-                         "rise3": pd.Series(dtype=bool), "vol_ratio": pd.Series(dtype=float)})
-
-
 def run_morning(up=None):
     """Wrapper: idempotent + resumable. 'morning_done.txt' is written on every normal exit (including holiday /
     no-list); a crash or timeout leaves it absent, so the watchdog restarts the job and the body resumes from the files."""
@@ -98,6 +98,8 @@ def run_morning(up=None):
     try:
         _morning(up, d, date)
         _mark(d, "morning_done.txt")
+    except HandOff:
+        log("job time limit near - tracking continues in a fresh job")
     finally:
         git_sync(f"{date} morning save")
 
@@ -135,59 +137,35 @@ def _morning(up, d, date):
         sec1 = universe.sector_stats(s1, sector_map)
         save_csv(sec1, d / f"sectors_{lab}.csv")
     s1_by_sym = s1.set_index("symbol").to_dict("index")
-    rep = universe.replica_scan(snaps, bhav, REPLICA_MIN_VOL) if len(snaps) == 3 and late_max <= LATE_SNAP_TOLERANCE else _empty_rep()
-    save_csv(rep[rep["rise3"]], d / "replica_scan_0930.csv")
-    rep_pass = rep[rep["passed"]].sort_values("vol_ratio", ascending=False)
-    rep_syms = [x for x in rep_pass["symbol"] if x in sym2key]
     git_sync(f"{date} market snapshots")
-
-    fp, pp = d / "features_0925.csv", d / "pick.json"
-    if fp.exists() and pp.exists():               # resumed after the list + features were already produced
-        feat = pd.read_csv(fp)
-        watch = feat["symbol"].tolist()
-        pk = json.load(open(pp))
+    wp, fp, pp = d / "watch.json", d / "features_0925.csv", d / "pick.json"
+    if wp.exists():                               # resumed (restart / handoff): today's list was already made
+        watch = json.load(open(wp))
+        pk = json.load(open(pp)) if pp.exists() else {}
         best = dict(symbol=pk["pick"], now_ltp=pk.get("now_px")) if pk.get("pick") else None
+        feat = pd.read_csv(fp) if fp.exists() else pd.DataFrame()
         avg = dict(zip(feat["symbol"], feat["avg_vol_20d"].fillna(0))) if "avg_vol_20d" in feat else {}
-        log(f"resuming: features for {len(watch)} stocks already recorded")
+        log(f"resuming: today's list of {len(watch)} stocks already made")
     else:
+        on_time = len(snaps) == 3 and late_max <= LATE_SNAP_TOLERANCE
+        rep_syms = scan.run(up, eq, sym2key, snaps, bhav, on_time)
+        save_csv(pd.DataFrame({"symbol": rep_syms}), d / "scan_0925.csv")
         watch, candles, best = _list_and_features(up, d, date, sym2key, sym2name, s1_by_sym, sec1, sector_map, bhav, rep_syms, late_max, b)
-        if watch is None:
-            return
         avg = {s: (features.daily_features(candles[s][0], None).get("avg_vol_20d", 0) if candles[s][0] is not None else 0) for s in watch}
     track(up, d, watch, sym2key, avg, best, eq, sector_map)
 
 
 def _list_and_features(up, d, date, sym2key, sym2name, s1_by_sym, sec1, sector_map, bhav, rep_syms, late_max, b):
-    # ---- 2) Chartink 9:25 row (free plan: may arrive late); a list already on disk is reused ----
-    lp = d / "chartink_list.json"
-    res = None
-    if lp.exists() and (d / "chartink_raw_bucket.json").exists():
-        old = json.load(open(lp))
-        res = dict(label=old.get("label"), found_at=old.get("found_at", "earlier run"), polls=old.get("polls", 0),
-                   bucket=json.load(open(d / "chartink_raw_bucket.json")), diag=old.get("diag", {}))
-    else:
-        res = chartink.poll_925(CHARTINK_POLL_START, CHARTINK_FALLBACK_AFTER if REPLICA_FALLBACK_PICK else CHARTINK_DEADLINE)
-    fallback = res is None
-    if fallback and not (REPLICA_FALLBACK_PICK and rep_syms):
-        tg(f"RADAR {date}: the Chartink BACKTEST 9:25 row did not appear by {CHARTINK_FALLBACK_AFTER if REPLICA_FALLBACK_PICK else CHARTINK_DEADLINE}. "
-           f"No pick today (the live page and our own scan are not used). Market data is recorded; EOD will fetch the row for the review.")
-        return None, None, None
-    if res:
-        syms, dropped = chartink.extract_symbols(res["bucket"])
-        valid = [s for s in syms if s in sym2key]
-        unmatched = [s for s in syms if s not in sym2key]
-        ck_meta = chartink.extract_meta(res["bucket"], valid)
-        json.dump(dict(label=res["label"], found_at=res["found_at"], polls=res["polls"], parsed=syms, valid=valid, unmatched=unmatched,
-                       dropped_tokens=dropped, meta=ck_meta, diag=res["diag"]), open(lp, "w"), indent=1)
-        json.dump(res["bucket"], open(d / "chartink_raw_bucket.json", "w"))
-    else:
-        syms, valid, unmatched, ck_meta = [], [], [], {}
-        res = dict(found_at="NOT FOUND - using own scan", polls=0)
-    extras = [x for x in rep_syms if x not in valid][: (REPLICA_FALLBACK_N if fallback else REPLICA_EXTRA_N)]
-    watch = valid + extras
-    src = {x: ("both" if x in set(rep_syms) else "chartink") for x in valid}
-    src.update({x: "replica" for x in extras})
-    log(f"chartink: {len(valid)} valid of {len(syms)} parsed; own scan: {len(rep_syms)} pass; tracking {len(watch)}")
+    watch = [x for x in rep_syms if x in sym2key]
+    ck_meta = {}
+    log(f"own 9:25 scan: {len(watch)} stocks pass; tracking all of them")
+    json.dump(watch, open(d / "watch.json", "w"))
+    if not watch:
+        json.dump(dict(pick=None, ref_px=None, now_px=None, ranked=[], fallback=False), open(d / "pick.json", "w"))
+        if SEND_NO_TRADE:
+            tg("NO TRADE")
+        git_sync(f"{date} list")
+        return watch, {}, None
 
     # ---- 3) every direction for each tracked stock --------------------------
     ref_ts = at(REF_TIME)
@@ -221,7 +199,7 @@ def _list_and_features(up, d, date, sym2key, sym2name, s1_by_sym, sec1, sector_m
                    sector_median_chg=sec_idx.get(sec_name, {}).get("median_chg", np.nan),
                    sector_rank=sec_idx.get(sec_name, {}).get("rank", np.nan))
         f = assemble(s, sym2name.get(s, ""), s1_by_sym.get(s), now_by_sym.get(s), dc, mc, ref_ts, sec, bhav.get(s), ev_sum.get(s))
-        f["source"], f["eligible"] = src[s], bool(src[s] != "replica" or fallback)
+        f["source"], f["eligible"] = "scan", True
         e = scoring.evaluate(f)
         rows.append({**f, **e, **{f"pt_{k}": v for k, v in e["parts"].items()}})
     feat = pd.DataFrame(rows).drop(columns=["parts"])
@@ -232,90 +210,106 @@ def _list_and_features(up, d, date, sym2key, sym2name, s1_by_sym, sec1, sector_m
     save_csv(feat, d / "features_0925.csv")
     best, ranked = scoring.pick([r for r in rows if r["eligible"]])
     json.dump(dict(pick=best["symbol"] if best else None, ref_px=best["ref_px"] if best else None,
-                   now_px=best["now_ltp"] if best else None, ranked=[r["symbol"] for r in ranked[:5]], fallback=fallback),
+                   now_px=best["now_ltp"] if best else None, ranked=[r["symbol"] for r in ranked[:5]], fallback=False),
               open(d / "pick.json", "w"))
-    tg(morning_message(res, valid, syms, unmatched, b, best, ranked, rows, ev_status, rep_syms, fallback, ck_meta, late_max))
+    if best:
+        tg(f"BUY {best['symbol']} for UC")
+    elif SEND_NO_TRADE:
+        tg("NO TRADE")
     git_sync(f"{date} list + features")
     return watch, candles, best
 
 
-def morning_message(res, valid, parsed, unmatched, b, best, ranked, rows, st, rep_syms=(), fallback=False, ck_meta=None, late_sec=0):
-    ov = len(set(valid) & set(rep_syms))
-    cl = {}
-    for v in (ck_meta or {}).values():
-        if v.get("sector"):
-            cl[v["sector"]] = cl.get(v["sector"], 0) + 1
-    theme = ", ".join(f"{k} {n}" for k, n in sorted(cl.items(), key=lambda kv: -kv[1])[:3])
-    L = [f"RADAR {today_str()} | Chartink BACKTEST row '{res.get('label') or 'n/a'}' (the 9:25-9:30 candle), found {res['found_at']}" + (f" (poll #{res['polls']})" if res.get("polls") else ""),
-         f"Chartink list {len(valid)} ({len(parsed)} parsed, {len(unmatched)} unmatched) | own scan {len(rep_syms)} | overlap {ov}" + ("  ** FALLBACK: picking from own scan **" if fallback else ""),
-         f"Themes in list: {theme or 'n/a'}" + (f" | unmatched: {', '.join(unmatched[:6])}" if unmatched else ""),
-         f"Market: {b['traded']} traded of {b['instruments']}, up {b['up']} / down {b['down']}, UC {b['at_uc']}, >=10% {b['ge10']}, 20%-band {b['band20']}",
-         f"Sources ok: news {st['news_ok']}/{st['n']}, NSE filings {st['nse_ok']}/{st['n']}, NSE quote {st.get('nsq_ok', 0)}/{st['n']}" + (" (blocked by NSE - band/sector use Upstox + Chartink)" if len(st.get("nsq_err", [])) >= 3 and not st.get("nsq_ok") else ""), ""]
-    if late_sec > LATE_SNAP_TOLERANCE:
-        L.insert(1, f"** run started late: snapshots {late_sec}s after schedule - own scan skipped; ATP / bid-ask / gap fields are NOT 9:30 values **")
-    if best:
-        L += [f"PICK (experimental): {best['symbol']}  score {best['score']}",
-              f"{REF_TIME} px {best['ref_px']} | now {best['now_ltp']} ({best['since_ref_pct']:+.1f}% since) | gain at {REF_TIME} {best['gain_925']}% | band {best['band_pct']}% | room to UC {best['room_to_uc_925']}%",
-              f"vol first10 {best['vol_ratio_925']}x avg-day | max 1-min spike {best['max_1m_ratio']}x | CLV {best['clv_925']} | LTP vs ATP {best['ltp_vs_atp_pct']}% | bid/ask {best['ba_ratio_925']}",
-              f"sector {best['sector']} (rank {best['sector_rank']}) | news: {best['headlines'] or 'none found'}",
-              f"alerts only: +{TARGET_PCT}% / {STOP_PCT}% from now-price"]
-        if len(ranked) > 1:
-            L.append("Next: " + ", ".join(f"{r['symbol']} {r['score']}" for r in ranked[1:4]))
-    else:
-        top = sorted([r for r in rows if r.get("eligible", True)], key=lambda r: r["score"], reverse=True)[:3]
-        L.append("NO TRADE - nothing passed all gates with a good score.")
-        L += [f"  {r['symbol']} ({r['score']}): {r['fails'] or 'score below minimum'}" for r in top]
-        rel = [r for r in top if r.get("relaxed_passed") and not r["passed"]]
-        if rel:
-            L.append("Watch only (rejected ONLY by gap / volume-climax guards): " + ", ".join(f"{r['symbol']} {r['score']}" for r in rel))
-    own = sorted([r for r in rows if not r.get("eligible", True) and r["passed"]], key=lambda r: r["score"], reverse=True)[:2]
-    if own:
-        L.append("Own-scan only (not on Chartink, not pick-eligible): " + ", ".join(f"{r['symbol']} {r['score']}" for r in own))
-    return "\n".join(L)
+def _handoff():
+    try:
+        from .watchdog import dispatch
+        dispatch(os.getenv("GITHUB_REPOSITORY", ""), "radar_morning.yml", os.getenv("GITHUB_REF_NAME", "main"))
+        return True
+    except Exception as e:
+        log(f"handoff failed: {e}")
+        return False
 
 
 def track(up, d, watch, sym2key, avg, best, eq, sector_map):
-    """Per-minute order-book tape until TRACK_UNTIL. Safe to restart: alert state is kept in fired.json, snapshots by file."""
+    """Per-minute order-book tape until TRACK_UNTIL, with live alerts. Safe to restart: alert state is kept in fired.json, snapshots by file."""
     if past(TRACK_UNTIL) and not os.getenv("RADAR_SIM"):
         return
     fpath = d / "fired.json"
     fired = set(json.load(open(fpath))) if fpath.exists() else set()
-    last_vol = {}
+    last_vol, hist = {}, {}
     entry = best.get("now_ltp") if best else None
+    wl = set(watch)
+    prev_sweep, last_sweep, last_sync, errs, handoff_failed = None, 0.0, _t.time(), 0, False
     while True:
-        q = up.quotes([sym2key[s] for s in watch])
-        rows, ts = [], now_ist().strftime("%H:%M:%S")
-        for s in watch:
-            r = q.get(sym2key[s])
-            if not r:
-                continue
-            dv = r["volume"] - last_vol.get(s, r["volume"])
-            last_vol[s] = r["volume"]
-            base = avg.get(s, 0) / 375 if avg.get(s) else np.nan
-            rows.append(dict(ts=ts, symbol=s, ltp=r["ltp"], chg_pct=r["chg_pct"], volume=r["volume"], vol_delta_1m=dv,
-                             vol_delta_x_avgmin=round(dv / base, 1) if base == base and base else np.nan, atp=r["atp"], ltp_vs_atp_pct=r["ltp_vs_atp_pct"],
-                             buy_qty=r["buy_qty"], sell_qty=r["sell_qty"], ba_ratio=r["ba_ratio"], b1p=r["b1p"], b1q=r["b1q"],
-                             a1p=r["a1p"], a1q=r["a1q"], bid5_qty=r["bid5_qty"], ask5_qty=r["ask5_qty"],
-                             bid5_orders=r["bid5_orders"], ask5_orders=r["ask5_orders"], high=r["high"], low=r["low"], at_uc=r["at_uc"]))
-            if UC_ALERTS_ENABLED and r["at_uc"] and r["band_pct"] >= UC_ALERT_MIN_BAND and f"uc:{s}" not in fired:
-                fired.add(f"uc:{s}"); tg(f"UC LOCKED: {s} at {r['ltp']} ({r['chg_pct']}%) {ts}")
-            if best and s == best["symbol"] and entry:
-                mv = (r["ltp"] / entry - 1) * 100
-                if mv >= TARGET_PCT and "target" not in fired:
-                    fired.add("target"); tg(f"PICK {s}: +{mv:.1f}% from alert price ({r['ltp']})")
-                if mv <= STOP_PCT and "stop" not in fired:
-                    fired.add("stop"); tg(f"PICK {s}: {mv:.1f}% - stop level touched ({r['ltp']})")
-        append_csv(d / "watch_ticks.csv", rows)
-        json.dump(sorted(fired), open(fpath, "w"))
-        for t in SNAP_TIMES[3:]:
-            lab = t[:5].replace(":", "")
-            if past(t) and not (d / f"universe_{lab}.csv.gz").exists():
-                sn = universe.snapshot(up, eq, lab)
-                save_csv(sn, d / f"universe_{lab}.csv.gz")
-                append_csv(d / "breadth.csv", [universe.breadth(sn, lab)])
-                save_csv(universe.sector_stats(sn, sector_map), d / f"sectors_{lab}.csv")
+        try:
+            q = up.quotes([sym2key[s] for s in watch]) if watch else {}
+            rows, new_alerts = [], []
+            now = now_ist()
+            ts, mod = now.strftime("%H:%M:%S"), now.hour * 60 + now.minute
+            live_alerts = not past(ALERT_UNTIL)
+            for s in watch:
+                r = q.get(sym2key[s])
+                if not r:
+                    continue
+                dv = r["volume"] - last_vol.get(s, r["volume"])
+                last_vol[s] = r["volume"]
+                base = avg.get(s, 0) / 375 if avg.get(s) else np.nan
+                dvx = round(dv / base, 1) if base == base and base else np.nan
+                rows.append(dict(ts=ts, symbol=s, ltp=r["ltp"], chg_pct=r["chg_pct"], volume=r["volume"], vol_delta_1m=dv,
+                                 vol_delta_x_avgmin=dvx, atp=r["atp"], ltp_vs_atp_pct=r["ltp_vs_atp_pct"],
+                                 buy_qty=r["buy_qty"], sell_qty=r["sell_qty"], ba_ratio=r["ba_ratio"], b1p=r["b1p"], b1q=r["b1q"],
+                                 a1p=r["a1p"], a1q=r["a1q"], bid5_qty=r["bid5_qty"], ask5_qty=r["ask5_qty"],
+                                 bid5_orders=r["bid5_orders"], ask5_orders=r["ask5_orders"], high=r["high"], low=r["low"], at_uc=r["at_uc"]))
+                if UC_ALERTS_ENABLED and r["at_uc"] and r["band_pct"] >= UC_ALERT_MIN_BAND and f"uc:{s}" not in fired:
+                    fired.add(f"uc:{s}"); tg(f"UC LOCKED: {s} at {r['ltp']} ({r['chg_pct']}%) {ts}")
+                if best and s == best["symbol"] and entry:
+                    mv = (r["ltp"] / entry - 1) * 100
+                    if mv >= TARGET_PCT and "target" not in fired:
+                        fired.add("target"); tg(f"PICK {s}: +{mv:.1f}% from alert price ({r['ltp']})")
+                    if mv <= STOP_PCT and "stop" not in fired:
+                        fired.add("stop"); tg(f"PICK {s}: {mv:.1f}% - stop level touched ({r['ltp']})")
+                a = alerts.tick_alerts(s, r, dvx, hist, fired, mod)
+                if live_alerts:
+                    new_alerts += a
+            if live_alerts and _t.time() - last_sweep >= SWEEP_EVERY:      # whole-market check for NEW movers
+                last_sweep = _t.time()
+                try:
+                    sn = universe.snapshot(up, eq, "sweep")
+                    a, prev_sweep = alerts.sweep_alerts(sn, prev_sweep, wl, fired)
+                    new_alerts += a
+                except TokenError:
+                    raise
+                except Exception as e:
+                    log(f"sweep failed: {e}")
+            if new_alerts:
+                tg("\n".join(t for _, t in new_alerts))
+                append_csv(d / "alerts.csv", [dict(ts=ts, kind=k, text=t) for k, t in new_alerts])
+            append_csv(d / "watch_ticks.csv", rows)
+            json.dump(sorted(fired), open(fpath, "w"))
+            for t in SNAP_TIMES[3:]:
+                lab = t[:5].replace(":", "")
+                if past(t) and not (d / f"universe_{lab}.csv.gz").exists():
+                    sn = universe.snapshot(up, eq, lab)
+                    save_csv(sn, d / f"universe_{lab}.csv.gz")
+                    append_csv(d / "breadth.csv", [universe.breadth(sn, lab)])
+                    save_csv(universe.sector_stats(sn, sector_map), d / f"sectors_{lab}.csv")
+            if _t.time() - last_sync >= GIT_SYNC_EVERY:
+                last_sync = _t.time(); git_sync(f"{today_str()} tracking checkpoint {ts[:5]}")
+            errs = 0
+        except TokenError:
+            raise
+        except Exception as e:
+            errs += 1
+            log(f"track tick failed ({errs}/10): {e}")
+            if errs >= 10:
+                raise
         if os.getenv("RADAR_SIM") == "1" or past(TRACK_UNTIL):
             break
+        if (not handoff_failed and os.getenv("GITHUB_ACTIONS", "").lower() == "true"
+                and _t.time() - _T0 > HANDOFF_AFTER_MIN * 60):
+            if _handoff():
+                raise HandOff()
+            handoff_failed = True
         _t.sleep(TICK_EVERY)
 
 
@@ -344,31 +338,12 @@ def _eod(up, d, date):
     save_csv(sn, d / "universe_eod.csv.gz")
     b = universe.breadth(sn, "eod"); append_csv(d / "breadth.csv", [b])
     sn["hi_vs_prev"] = ((sn["high"] / sn["prev_close"] - 1) * 100).round(2)
-    cl = json.load(open(d / "chartink_list.json")) if (d / "chartink_list.json").exists() else {"valid": []}
-    if not cl["valid"] and os.getenv("CHARTINK_URL"):          # row came after our deadline: fetch it now for the record
-        try:
-            late = chartink.fetch_925()
-            if late["label"]:
-                ls, ld = chartink.extract_symbols(late["bucket"])
-                lv = [x for x in ls if x in sym2key]
-                cl = dict(label=late["label"], found_at="EOD", valid=lv, parsed=ls, unmatched=[x for x in ls if x not in sym2key],
-                          dropped_tokens=ld, meta=chartink.extract_meta(late["bucket"], lv))
-                json.dump(cl, open(d / "chartink_list.json", "w"), indent=1)
-                json.dump(late["bucket"], open(d / "chartink_raw_bucket.json", "w"))
-        except Exception as e:
-            log(f"late chartink fetch failed: {e}")
-    listed = set(cl["valid"])
-    big = sn[(sn["hi_vs_prev"] >= 15) & (sn["volume"] > 0)].copy()
-    big["in_chartink"] = big["symbol"].isin(listed)
-    save_csv(big[["symbol", "prev_close", "high", "ltp", "hi_vs_prev", "chg_pct", "at_uc", "band_pct", "turnover_cr", "in_chartink"]], d / "market_movers_15pct.csv")
-    L = [f"RADAR EOD {date}",
-         f"Market: {b['traded']} traded of {b['instruments']}; UC {b['at_uc']}; high>=15%: {len(big)} stocks; Chartink list had {len(listed)} names",
-         f"Scanner recall: {int(big['in_chartink'].sum())}/{len(big)} of the >=15% movers were on your 9:25 list"]
-    miss = big[~big["in_chartink"]].sort_values("hi_vs_prev", ascending=False).head(6)
-    if len(miss):
-        L.append("Missed by list: " + ", ".join(f"{r.symbol} +{r.hi_vs_prev}%" for r in miss.itertuples()))
     fp = d / "features_0925.csv"
-    if fp.exists():
+    listed = set(pd.read_csv(fp)["symbol"]) if fp.exists() else (set(json.load(open(d / "watch.json"))) if (d / "watch.json").exists() else set())
+    big = sn[(sn["hi_vs_prev"] >= 15) & (sn["volume"] > 0)].copy()
+    big["in_scan"] = big["symbol"].isin(listed)
+    save_csv(big[["symbol", "prev_close", "high", "ltp", "hi_vs_prev", "chg_pct", "at_uc", "band_pct", "turnover_cr", "in_scan"]], d / "market_movers_15pct.csv")
+    if fp.exists():                                       # record how today's tracked stocks did (files only, no message)
         feat = pd.read_csv(fp)
         ref_ts = at(REF_TIME)
         (d / "candles").mkdir(exist_ok=True)
@@ -384,8 +359,7 @@ def _eod(up, d, date):
             except Exception:
                 o = {}
             out.append({"symbol": r.symbol, **o})
-        oc = pd.DataFrame(out)
-        full = feat.merge(oc, on="symbol", how="left")
+        full = feat.merge(pd.DataFrame(out), on="symbol", how="left")
         full["y15"] = (full["hi_vs_prev"] >= 15).astype(int)
         full["y_uc"] = full["hit_uc"].fillna(False).astype(int)
         full["y10_tradable"] = (full["hi_vs_ref"] >= 10).astype(int)
@@ -394,29 +368,12 @@ def _eod(up, d, date):
         old = pd.read_csv(mp) if os.path.exists(mp) else pd.DataFrame()
         m = pd.concat([old[old["date"] != date] if len(old) else old, full], ignore_index=True)
         m.to_csv(mp, index=False)
-        winners = full[full["y15"] == 1].sort_values("hi_vs_prev", ascending=False)
-        ck = full[full["source"].isin(["chartink", "both"])]
-        ex = full[full["source"] == "replica"]
-        L.append(f"Chartink names: {len(ck)} tracked, {int(ck['y15'].sum())} reached +15% from prev close, {int(ck['y_uc'].sum())} hit UC | own-scan extras: {len(ex)} tracked, {int(ex['y15'].sum())} reached +15%")
-        for r in winners.itertuples():
-            L.append(f"  {r.symbol}: high +{r.hi_vs_prev}% (from 9:25: +{r.hi_vs_ref}% at {r.time_of_high}) | gates: {'PASSED' if r.passed else r.fails} | score {r.score}")
-        pk = json.load(open(d / "pick.json")) if (d / "pick.json").exists() else {}
-        if pk.get("pick"):
-            x = full[full["symbol"] == pk["pick"]].iloc[0]
-            L.append(f"Our pick {pk['pick']}: from 9:25 high {x['hi_vs_ref']:+}% close {x['close_vs_ref']:+}% (dip before high {x['max_dip_before_high']}%)")
-        else:
-            L.append("Our pick: NO TRADE today")
-        el = full[full["eligible"].fillna(True).astype(bool)] if "eligible" in full.columns else full
-        if "relaxed_passed" in el.columns:
-            st, rx = el[el["passed"] == True], el[(el["relaxed_passed"] == True) & (el["passed"] != True)]
-            L.append(f"Gate test: strict passed {len(st)} (+15%: {int(st['y15'].sum())}) | rejected only by gap/volume guards {len(rx)} (+15%: {int(rx['y15'].sum())})")
-        txt, tab = review.lift(m)
-        L.append(txt)
+        _, tab = review.lift(m)
         if tab is not None:
             save_csv(tab, d / "feature_lift.csv")
-    tg("\n".join(L))
-    tg_doc(d / "outcomes.csv", f"outcomes {date}")
-    tg_doc(d / "market_movers_15pct.csv", f"market-wide >=15% movers {date}")
+    wl = scan.eod_watchlist(sn)
+    save_csv(pd.DataFrame({"symbol": wl}), d / "eod_watchlist.csv")
+    tg(", ".join(wl) if wl else "NONE")
 
 
 def run_check(up=None):
@@ -459,16 +416,6 @@ def run_check(up=None):
         L.append(f"news {ok(st['news_ok'] == 1)} NSE filings {ok(st['nse_ok'] == 1)} NSE quote {ok(st['nsq_ok'] == 1)}{(' [' + st['nsq_err'][0] + ']') if st['nsq_err'] else ''} -> band {nq.get('price_band_nse')}, sector {nq.get('nse_sector')}, issued {nq.get('issued_size')}, surveillance '{nq.get('surveillance')}', pre-open IEP {nq.get('preopen_iep')}")
     except Exception as e:
         L.append(f"FAIL events: {e}")
-    try:
-        res = chartink.fetch_925()
-        labs = res["diag"]["labels_seen"]
-        L.append(f"Chartink backtest: payloads {res['diag']['n_payloads']}, latest rows {labs[-3:]}, today's 9:25 row: {'FOUND' if res['label'] else 'not there yet'}")
-        if labs:
-            L.append("   candle labels are START-time (9:25 row = 9:25-9:30 candle)" if labs[-1].endswith("15:25") else f"   last label {labs[-1]}: label convention unclear")
-        if res["label"]:
-            syms, drop = chartink.extract_symbols(res["bucket"]); L.append(f"   parsed {len(syms)} symbols, dropped tokens {drop[:8]}")
-    except Exception as e:
-        L.append(f"FAIL Chartink: {e}")
     tg("RADAR self-test\n" + "\n".join(L))
 
 
