@@ -20,11 +20,9 @@ jobs:
         with: { python-version: '3.11', cache: 'pip' }
       - run: |
           pip install -r requirements.txt
-          python -m playwright install chromium
       - name: Run
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          CHARTINK_URL: ${{ secrets.CHARTINK_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m radar.main --mode eod
