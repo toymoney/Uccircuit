@@ -15,7 +15,7 @@ CHARTINK_FALLBACK_AFTER = "09:40:00"
 REPLICA_MIN_VOL = 0.2               # own-scan: volume so far / 6-day avg daily volume
 REPLICA_EXTRA_N = 20                # extra own-scan names tracked beside the Chartink list (study only, not pick-eligible)
 REPLICA_FALLBACK_N = 40
-TRACK_UNTIL = "10:45:00"            # per-minute order-book recording stops here
+TRACK_UNTIL = "15:30:00"            # per-minute order-book recording stops here (market close)
 TICK_EVERY = 60                     # seconds
 EOD_AFTER = "15:40:00"
 
@@ -39,10 +39,36 @@ MIN_SCORE = 30.0              # below this the answer is NO TRADE
 W = dict(vol=20, spike=10, clv=10, atp=8, bidask=8, base=12, breakout=12,
          vdu=6, contraction=4, sector=6, catalyst=10, delivery=4, accel=4)
 
-TARGET_PCT = 5.0              # alert-only levels for the pick
+TARGET_PCT = 20.0             # pick target: % vs previous close (20 = upper circuit of a 20% band); alert-only
 STOP_PCT = -2.5
 
 UC_ALERTS_ENABLED = False     # a lock-at-UC alert is after the fact (nobody can buy a locked stock); still recorded in watch_ticks.csv for the review
 UC_ALERT_MIN_BAND = 20.0      # "UC LOCKED" Telegram alerts only for stocks that CAN reach 15-20% (5%/10%-band UCs are noise)
 SCHEDULE_LATE_LIMIT = "09:22:00"   # a scheduled run that starts later than this is skipped (its 09:20/09:25 snapshots would be wrong)
 LATE_SNAP_TOLERANCE = 90      # seconds
+
+# ---- all-day tracking + live alerts ---------------------------------------------
+ALERT_UNTIL = "15:15:00"          # no new alerts after this (nobody can act near the close)
+ALERT_SURGE_PCT = 3.0             # list stock up this % within ALERT_SURGE_WINDOW_MIN minutes -> SURGE alert
+ALERT_SURGE_WINDOW_MIN = 5
+ALERT_MIN_BAND = 10.0             # ignore 5%-band stocks for surge / volume alerts
+ALERT_VOL_X = 10.0                # last-minute volume as a multiple of the stock's average minute -> VOLUME BURST (with price up)
+SWEEP_EVERY = 180                 # seconds between whole-market checks for NEW movers not on the 9:25 list
+SWEEP_MIN_CHG = 8.0               # % vs previous close a new mover must have reached
+SWEEP_RISE_PTS = 3.0              # ...or jumped by this many points since the previous sweep
+SWEEP_MIN_TURNOVER_CR = 1.0
+SWEEP_MAX_PER_RUN = 6             # max new-mover alerts per sweep
+GIT_SYNC_EVERY = 1800             # seconds: save recorded data to the repo during the day
+HANDOFF_AFTER_MIN = 335           # GitHub stops a job at 6 h: before that, start a fresh job that continues the tracking
+
+# ---- own 9:25 scan (replaces Chartink) + short messages ---------------------------
+SCAN_TOL = 0.003                  # snapshot pre-filter tolerance (snapshots are taken ~10 s after the bar close)
+SCAN_LATE_MIN_CHG = 1.0           # late start only: verify stocks that are at least this % up now
+SCAN_LATE_MAX_CAND = 600
+SCAN_MAX_WATCH = 80               # stocks tracked all day, strongest first
+SEND_NO_TRADE = True              # True: send "NO TRADE" when no stock passes; False: stay silent
+EOD_WATCH_N = 10                  # next-day watchlist size
+EOD_MIN_PRICE = 20.0
+EOD_MIN_TURNOVER_CR = 2.0
+EOD_MIN_CHG = 8.0                 # strong closer: at least this % up for the day ...
+EOD_NEAR_HIGH_PCT = 2.0           # ... and closing within this % of the day's high (stocks closing AT upper circuit always qualify)

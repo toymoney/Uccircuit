@@ -7,7 +7,7 @@ from .config import TRACK_UNTIL
 from .util import now_ist, at, day_dir, tg, git_sync, log
 
 API = "https://api.github.com"
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 5
 MORNING_GRACE, MORNING_LAST = "09:08:00", "13:00:00"     # primary cron is 09:05 IST; after 09:08 a missing run gets restarted
 EOD_START, EOD_LAST = "15:45:00", "19:00:00"
 
