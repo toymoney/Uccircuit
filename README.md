@@ -1,4 +1,4 @@
-> **Retired on 28 Dec 2026.** All workflows were removed; nothing here runs any more. The only live strategy is **S1** in [toymoney/chartink-925-sniper](https://github.com/toymoney/chartink-925-sniper). Recorded data in `data/` and the code are kept for reference. Verdict from `data/history/replay_report.txt`: the 9:25-list pick won 20% of 40 days vs ~37% needed to break even.
+> **28 Dec 2026: back on, one workflow only** (`.github/workflows/radar.yml`): 08:30 morning (+08:55 backup), 15:50 EOD (+16:20 backup). Its whole-market sweep sends `BUY <SYMBOL> for UC`. Runs beside S1 and S2 in [toymoney/chartink-925-sniper](https://github.com/toymoney/chartink-925-sniper). The watchdog, backfill and replay workflows stay off; a late or backup start now resumes the day instead of waiting for a watchdog.
 
 # uc-radar — record everything about the 9:25 AM Chartink list, find the 1 stock that can run 15-20%
 

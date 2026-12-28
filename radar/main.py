@@ -87,11 +87,8 @@ def run_morning(up=None):
         tg("RADAR: Upstox token invalid/expired - no data today. Refresh the UPSTOX_ACCESS_TOKEN secret (the watchdog retries automatically).")
         sys.exit(1)
     real, mk = not os.getenv("RADAR_SIM"), d / "morning_started.txt"
-    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and real:
-        if past(SCHEDULE_LATE_LIMIT):
-            log("scheduled start is late - leaving it to the watchdog"); return
-        if mk.exists():
-            log("another run already started today - exiting"); return
+    # No watchdog any more: a late or backup scheduled start runs like a manual one and resumes from the saved files.
+    # The workflow's concurrency group makes sure two morning runs never overlap.
     if not mk.exists():
         mk.write_text(now_ist().isoformat())
         git_sync(f"{date} morning started")

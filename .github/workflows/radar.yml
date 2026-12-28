@@ -1,0 +1,48 @@
+name: radar (uc-radar sweep)
+# The ONLY workflow in this repo. Fully automatic, Mon-Fri. GitHub cron is UTC; IST shown beside each.
+#   08:30 IST  morning: snapshots, 9:25 list, whole-market sweep -> "BUY <SYMBOL> for UC" (max 2 a day, until 15:15)
+#   08:55 IST  backup morning start: queues behind the first; resumes it if it crashed or timed out, exits if it finished
+#   15:50 IST  EOD review
+#   16:20 IST  backup EOD (exits if the EOD review is already done)
+on:
+  schedule:
+    - cron: '0 3 * * 1-5'
+    - cron: '25 3 * * 1-5'
+    - cron: '20 10 * * 1-5'
+    - cron: '50 10 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'morning, eod, or check (connectivity self-test)'
+        default: 'morning'
+        type: choice
+        options: [morning, eod, check]
+permissions:
+  contents: write
+concurrency:
+  group: radar-${{ (github.event.schedule == '20 10 * * 1-5' || github.event.schedule == '50 10 * * 1-5' || github.event.inputs.mode == 'eod') && 'eod' || 'morning' }}
+  cancel-in-progress: false
+env:
+  TZ: Asia/Kolkata
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          MODE="${{ github.event.inputs.mode || 'morning' }}"
+          if [ "$SCHED" == "20 10 * * 1-5" ] || [ "$SCHED" == "50 10 * * 1-5" ]; then MODE=eod; fi
+          python -m radar.main --mode "$MODE"
+      - name: Save recorded data even if the job failed, was cancelled or timed out
+        if: always()
+        run: python -m radar.main --mode save
