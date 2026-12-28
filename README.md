@@ -1,5 +1,27 @@
-> **28 Dec 2026: back on, one workflow only** (`.github/workflows/radar.yml`): 08:30 morning (+08:55 backup), 15:50 EOD (+16:20 backup). Its whole-market sweep sends `BUY <SYMBOL> for UC`. Runs beside S1 and S2 in [toymoney/chartink-925-sniper](https://github.com/toymoney/chartink-925-sniper). The watchdog, backfill and replay workflows stay off; a late or backup start now resumes the day instead of waiting for a watchdog.
+# UC hunter — S1 + S2 + uc-radar in one repo
 
+Everything runs from **one workflow** (`.github/workflows/daily.yml`), fully automatic, Mon-Fri. Telegram gets only short BUY lines. One set of secrets: `UPSTOX_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (the Upstox token is the only thing that can need refreshing).
+
+| Telegram message | From | When |
+|---|---|---|
+| `BUY X for UC — S1` | S1 with the bid/ask >= 1.5 filter (1 a day) | 09:17-09:30 |
+| `BUY X for UC — S1 no-BA` | same S1 rules without bid/ask; never the stock S1 already sent (1 a day) | 09:17-09:30 |
+| S2 alert | S2 institutional UC scanner | 09:16-13:32 |
+| `BUY X for UC` | uc-radar 9:25 list + whole-market sweep (max 2 a day) | until 15:15 |
+
+Schedule (IST): 08:30 morning start, 08:55 backup start, 15:48 EOD, 16:18 backup EOD. Each of the three jobs has its own lock, resumes after a crash, and skips work that is already done.
+
+## What is recorded (for later analysis)
+- `records/s1_scans.csv` — every stock that reached S1's checks, in every scan (~25 s apart): price, gain, gap, volume ratio, turnover, CLV, ATP, bid/ask, depth, room to UC, 5-day return, 1-min candle check, score, every reason it was blocked, and whether it passed S1 and S1 no-BA.
+- `records/s1_eod_outcomes.csv` — EOD result of every stock in `s1_scans`: first time and price seen, passed S1 / no-BA, alerted by, day high/low/close, UC hit, max gain from first seen.
+- `records/chartink_925_alerts_log.csv` (strategy `S1_DIRECT_V81` or `S1_NO_BIDASK`), `records/chartink_925_audit.csv`, `morning_925_watchlist.json` (alerts, silent tracking: highest/lowest after alert, time of +5%, UC, -2.5%).
+- `records/s2_*.csv` — S2 alerts, audit, universe.
+- `data/YYYY-MM-DD/` — uc-radar: whole-market snapshots at 09:20, 09:25, 09:30, 09:45, 10:30 and EOD (every NSE stock: price, volume, ATP, buy/sell qty, top-5 depth, circuits), sector and index flows, breadth, the Chartink 9:25 list, per-minute ticks, 1-min candles, alerts, outcomes, 15%+ movers.
+- `archive/sniper/` — retired S3, S4 and one-off studies from the old chartink-925-sniper repo (their records are in `records/`).
+
+---
+
+## uc-radar details
 # uc-radar — record everything about the 9:25 AM Chartink list, find the 1 stock that can run 15-20%
 
 Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; raw data is committed to `data/YYYY-MM-DD/` for later study.

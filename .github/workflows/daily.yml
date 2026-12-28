@@ -1,0 +1,123 @@
+name: daily (S1 + S2 + uc-radar)
+# The ONLY workflow. Fully automatic, Mon-Fri. GitHub cron is UTC; IST shown beside each.
+# Three jobs run side by side, each with its own lock, so one crashing never stops the others:
+#   s1     09:17-09:30 Upstox scan -> "BUY X for UC — S1" (with bid/ask filter) and "BUY X for UC — S1 no-BA"
+#   s2     09:16-13:32 institutional UC scan
+#   radar  snapshots + 9:25 list + whole-market sweep -> "BUY X for UC" (until 15:15)
+# Times:
+#   08:30 IST  morning start (all three)
+#   08:55 IST  backup morning start: queues behind the first; resumes after a crash, exits if the day is done
+#   15:48 IST  EOD audit / review (all three)
+#   16:18 IST  backup EOD (each skips itself if today's EOD is already saved)
+on:
+  schedule:
+    - cron: '0 3 * * 1-5'
+    - cron: '25 3 * * 1-5'
+    - cron: '18 10 * * 1-5'
+    - cron: '48 10 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'morning, eod, or check (self-test)'
+        default: 'morning'
+        type: choice
+        options: [morning, eod, check]
+      only:
+        description: 'run just one job (blank = all)'
+        default: ''
+        type: choice
+        options: ['', s1, s2, radar]
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Kolkata
+  # eod when the schedule is one of the two afternoon crons or eod was chosen by hand
+  MODE: ${{ (github.event.schedule == '18 10 * * 1-5' || github.event.schedule == '48 10 * * 1-5') && 'eod' || (github.event.inputs.mode || 'morning') }}
+  UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+jobs:
+  s1:
+    if: github.event.inputs.only == '' || github.event.inputs.only == null || github.event.inputs.only == 's1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    concurrency:
+      group: s1-${{ (github.event.schedule == '18 10 * * 1-5' || github.event.schedule == '48 10 * * 1-5' || github.event.inputs.mode == 'eod') && 'eod' || 'morning' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip a morning start that arrives after 09:32 IST
+        id: guard
+        run: |
+          NOW=$(date +%H%M); TODAY=$(date +%Y-%m-%d); SKIP=false
+          if [ "${{ github.event_name }}" == "schedule" ] && [ "$MODE" == "morning" ] && [ "$((10#$NOW))" -ge 932 ]; then
+            SKIP=true
+            if [ "${{ github.event.schedule }}" == "25 3 * * 1-5" ] && ! grep -q "\"date\": \"$TODAY\"" morning_925_watchlist.json 2>/dev/null; then
+              curl -s -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+                --data-urlencode "text=⚠️ S1: GitHub started both morning runs late (${NOW:0:2}:${NOW:2:2}). No 9:17-9:30 scan today."
+            fi
+          fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+      - if: steps.guard.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - if: steps.guard.outputs.skip != 'true'
+        run: pip install requests
+      - if: steps.guard.outputs.skip != 'true'
+        run: |
+          case "$MODE" in
+            check) python s1_sniper.py --mode check ;;
+            eod)   python s1_sniper.py --mode audit ;;
+            *)     python s1_sniper.py --mode live ;;
+          esac
+
+  s2:
+    if: github.event.inputs.only == '' || github.event.inputs.only == null || github.event.inputs.only == 's2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    concurrency:
+      group: s2-${{ (github.event.schedule == '18 10 * * 1-5' || github.event.schedule == '48 10 * * 1-5' || github.event.inputs.mode == 'eod') && 'eod' || 'morning' }}
+      cancel-in-progress: false
+    steps:
+      - name: Skip a morning start that arrives after 13:32 IST
+        id: guard
+        run: |
+          NOW=$(date +%H%M); SKIP=false
+          if [ "${{ github.event_name }}" == "schedule" ] && [ "$MODE" == "morning" ] && [ "$((10#$NOW))" -ge 1332 ]; then SKIP=true; fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+      - if: steps.guard.outputs.skip != 'true'
+        uses: actions/checkout@v4
+      - if: steps.guard.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - if: steps.guard.outputs.skip != 'true'
+        run: pip install requests
+      - if: steps.guard.outputs.skip != 'true'
+        run: |
+          case "$MODE" in
+            check) python s2_institutional_uc_scanner.py --mode check ;;
+            eod)   python s2_institutional_uc_scanner.py --mode audit ;;
+            *)     python s2_institutional_uc_scanner.py --mode auto ;;
+          esac
+
+  radar:
+    if: github.event.inputs.only == '' || github.event.inputs.only == null || github.event.inputs.only == 'radar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    concurrency:
+      group: radar-${{ (github.event.schedule == '18 10 * * 1-5' || github.event.schedule == '48 10 * * 1-5' || github.event.inputs.mode == 'eod') && 'eod' || 'morning' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Run
+        run: python -m radar.main --mode "$MODE"
+      - name: Save recorded data even if the job failed, was cancelled or timed out
+        if: always()
+        run: python -m radar.main --mode save
