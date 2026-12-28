@@ -1,3 +1,5 @@
+> **Retired on 28 Dec 2026.** All workflows were removed; nothing here runs any more. The only live strategy is **S1** in [toymoney/chartink-925-sniper](https://github.com/toymoney/chartink-925-sniper). Recorded data in `data/` and the code are kept for reference. Verdict from `data/history/replay_report.txt`: the 9:25-list pick won 20% of 40 days vs ~37% needed to break even.
+
 # uc-radar — record everything about the 9:25 AM Chartink list, find the 1 stock that can run 15-20%
 
 Fully automatic. No dashboards. Status/alerts/review go to **Telegram only**; raw data is committed to `data/YYYY-MM-DD/` for later study.
