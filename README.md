@@ -9,7 +9,7 @@ Everything runs from **one workflow** (`.github/workflows/daily.yml`), fully aut
 | S2 alert | S2 institutional UC scanner | 09:16-13:32 |
 | `BUY X for UC` | uc-radar 9:25 list + whole-market sweep (max 2 a day) | until 15:15 |
 
-Schedule (IST): 08:30 morning start, 08:55 backup start, 15:48 EOD, 16:18 backup EOD. Each of the three jobs has its own lock, resumes after a crash, and skips work that is already done.
+Schedule (IST): 08:30 morning start, 08:55 backup start, 15:48 EOD, 16:18 backup EOD. A Cloudflare Worker (`uc-watchdog`, code in `cloudflare-watchdog/worker.js`, free plan) checks every 5 minutes on Cloudflare's own clock: if GitHub has not started the morning run by 08:50 or it stopped before 15:10, or the EOD run is missing at 16:05, it starts it and sends one Telegram line. Silent when all is well. Each of the three jobs has its own lock, resumes after a crash, and skips work that is already done.
 
 ## What is recorded (for later analysis)
 - `records/s1_scans.csv` — every stock that reached S1's checks, in every scan (~25 s apart): price, gain, gap, volume ratio, turnover, CLV, ATP, bid/ask, depth, room to UC, 5-day return, 1-min candle check, score, every reason it was blocked, and whether it passed S1 and S1 no-BA.
