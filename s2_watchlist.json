@@ -35,11 +35,11 @@
       "alerted_today": true,
       "alert_price": 369.25,
       "alert_time": "2026-12-29 10:02:05",
-      "post_high": 369.25,
-      "post_low": 369.25,
+      "post_high": 374.3,
+      "post_low": 358.3,
       "hit_5pct_notified": false,
       "hit_uc_notified": false,
-      "stop_notified": false
+      "stop_notified": true
     },
     {
       "symbol": "CUPID",
