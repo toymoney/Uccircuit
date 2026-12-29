@@ -7,7 +7,7 @@ Everything runs from **one workflow** (`.github/workflows/daily.yml`), fully aut
 | `BUY X for UC — S1` | S1 with the bid/ask >= 1.5 filter (1 a day) | 09:17-09:30 |
 | `BUY X for UC — S1 no-BA` | same S1 rules without bid/ask; never the stock S1 already sent (1 a day) | 09:17-09:30 |
 | S2 alert | S2 institutional UC scanner | 09:16-13:32 |
-| `BUY X for UC` | uc-radar 9:25 list + whole-market sweep (max 2 a day) | until 15:15 |
+| `BUY X for UC` | uc-radar 9:25 list + whole-market sweep (max 4 a day: at most 2 before 10:00, so 2 stay free for later movers) | until 15:15 |
 
 Schedule (IST): 08:30 morning start, 08:55 backup start, 15:48 EOD, 16:18 backup EOD. A Cloudflare Worker (`uc-watchdog`, code in `cloudflare-watchdog/worker.js`, free plan) checks every 5 minutes on Cloudflare's own clock: if GitHub has not started the morning run by 08:50 or it stopped before 15:10, or the EOD run is missing at 16:05, it starts it and sends one Telegram line. Silent when all is well. Each of the three jobs has its own lock, resumes after a crash, and skips work that is already done.
 
@@ -16,7 +16,7 @@ Schedule (IST): 08:30 morning start, 08:55 backup start, 15:48 EOD, 16:18 backup
 - `records/s1_eod_outcomes.csv` — EOD result of every stock in `s1_scans`: first time and price seen, passed S1 / no-BA, alerted by, day high/low/close, UC hit, max gain from first seen.
 - `records/chartink_925_alerts_log.csv` (strategy `S1_DIRECT_V81` or `S1_NO_BIDASK`), `records/chartink_925_audit.csv`, `morning_925_watchlist.json` (alerts, silent tracking: highest/lowest after alert, time of +5%, UC, -2.5%).
 - `records/s2_*.csv` — S2 alerts, audit, universe.
-- `data/YYYY-MM-DD/` — uc-radar: whole-market snapshots at 09:20, 09:25, 09:30, 09:45, 10:30 and EOD (every NSE stock: price, volume, ATP, buy/sell qty, top-5 depth, circuits), sector and index flows, breadth, the Chartink 9:25 list, per-minute ticks, 1-min candles, alerts, outcomes, 15%+ movers.
+- `data/YYYY-MM-DD/` — uc-radar: whole-market snapshots at 09:20, 09:25, 09:30, 09:45, 10:30, then every 30 min 11:00-15:00, 15:15 and EOD; `alerts.csv` with the price, gain, room to UC, turnover and source of every BUY; `alert_outcomes.csv` (best/worst move and close after each BUY); 1-min candles of every 15%+ mover and every alerted stock (every NSE stock: price, volume, ATP, buy/sell qty, top-5 depth, circuits), sector and index flows, breadth, the Chartink 9:25 list, per-minute ticks, 1-min candles, alerts, outcomes, 15%+ movers.
 - `archive/sniper/` — retired S3, S4 and one-off studies from the old chartink-925-sniper repo (their records are in `records/`).
 
 ---

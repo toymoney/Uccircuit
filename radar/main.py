@@ -282,7 +282,8 @@ def track(up, d, watch, sym2key, avg, best, eq, sector_map):
                     log(f"sweep failed: {e}")
             if new_alerts:
                 tg("\n".join(t for _, t in new_alerts))
-                append_csv(d / "alerts.csv", [dict(ts=ts, kind=k, text=t) for k, t in new_alerts])
+                append_csv(d / "alerts.csv", [{"ts": ts, "kind": k, "text": t,
+                                              **(alerts.DETAILS.get(t.split()[1], {}) if k == "BUY" else {})} for k, t in new_alerts])
             append_csv(d / "watch_ticks.csv", rows)
             json.dump(sorted(fired), open(fpath, "w"))
             for t in SNAP_TIMES[3:]:
@@ -342,6 +343,48 @@ def _eod(up, d, date):
     big = sn[(sn["hi_vs_prev"] >= 15) & (sn["volume"] > 0)].copy()
     big["in_scan"] = big["symbol"].isin(listed)
     save_csv(big[["symbol", "prev_close", "high", "ltp", "hi_vs_prev", "chg_pct", "at_uc", "band_pct", "turnover_cr", "in_scan"]], d / "market_movers_15pct.csv")
+    # 1-min candles of every 15%+ mover and every stock a BUY was sent for: shows exactly when each one took off
+    ap = d / "alerts.csv"
+    al = pd.read_csv(ap) if ap.exists() else pd.DataFrame()
+    buys = al[al["kind"] == "BUY"] if len(al) else al
+    alerted = [t.split()[1] for t in buys["text"]] if len(buys) else []
+    (d / "candles").mkdir(exist_ok=True)
+    for sym in sorted(set(big["symbol"]) | set(alerted)):
+        if sym not in sym2key or (d / "candles" / f"{sym}_1m.csv").exists():
+            continue
+        try:
+            mc = up.intraday_candles(sym2key[sym])
+            if mc.empty:
+                mc = up.hist_candles(sym2key[sym], "1minute", today_str(), today_str())
+            save_csv(mc, d / "candles" / f"{sym}_1m.csv")
+        except Exception as e:
+            log(f"candles {sym}: {e}")
+    # how every BUY did from the moment it was sent
+    if len(buys):
+        snap_i = sn.set_index("symbol")
+        rows = []
+        for b in buys.to_dict("records"):
+            sym = b["text"].split()[1]
+            px = float(b.get("price") or 0) if str(b.get("price", "")) not in ("", "nan") else 0.0
+            if sym not in snap_i.index:
+                continue
+            q = snap_i.loc[sym]
+            hi, cl, uc = float(q["high"]), float(q["ltp"]), float(q["uc"] or 0)
+            row = {"date": date, "time": b["ts"], "symbol": sym, "source": b.get("source", ""), "alert_price": px or "",
+                   "day_high": hi, "day_close": cl, "hit_uc": bool(uc and hi >= uc * 0.998)}
+            cp = d / "candles" / f"{sym}_1m.csv"
+            if px and cp.exists():          # best and worst move AFTER the alert minute, not the whole day
+                c = pd.read_csv(cp)
+                tcol = next((x for x in ("ts", "time", "timestamp") if x in c.columns), None)
+                if tcol is not None:
+                    after = c[c[tcol].astype(str).str[11:19] >= str(b["ts"])[:8]] if c[tcol].astype(str).str.len().max() > 10 else c
+                    if len(after):
+                        row["max_gain_after_alert_pct"] = round((after["high"].max() / px - 1) * 100, 2)
+                        row["max_drop_after_alert_pct"] = round((after["low"].min() / px - 1) * 100, 2)
+            if px:
+                row["close_vs_alert_pct"] = round((cl / px - 1) * 100, 2)
+            rows.append(row)
+        save_csv(pd.DataFrame(rows), d / "alert_outcomes.csv")
     if fp.exists():                                       # record how today's tracked stocks did (files only, no message)
         feat = pd.read_csv(fp)
         ref_ts = at(REF_TIME)

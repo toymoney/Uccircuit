@@ -6,7 +6,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 # ---- schedule ---------------------------------------------------------------
 REF_TIME = "09:30"                  # Chartink labels 5-min candles by START time: the "9:25 am" row = 09:25-09:30 candle, known only at 09:30
 OPEN_TIME = "09:15"
-SNAP_TIMES = ["09:20:10", "09:25:10", "09:30:10", "09:45:00", "10:30:00"]   # 09:20/25/30 = the three 5-min bar closes of the scan; 09:30:10 = reference state
+SNAP_TIMES = ["09:20:10", "09:25:10", "09:30:10", "09:45:00", "10:30:00",
+              "11:00:00", "11:30:00", "12:00:00", "12:30:00", "13:00:00", "13:30:00", "14:00:00", "14:30:00", "15:00:00", "15:15:00"]   # 09:20/25/30 = the three 5-min bar closes of the scan; 09:30:10 = reference state
 CHARTINK_POLL_START = "09:29:30"    # row cannot exist before 09:30; free plan adds a little delay
 CHARTINK_POLL_EVERY = 30            # seconds
 CHARTINK_DEADLINE = "10:30:00"      # keep polling the BACKTEST row until then; the live page is never used
@@ -74,7 +75,9 @@ EOD_MIN_CHG = 8.0                 # strong closer: at least this % up for the da
 EOD_NEAR_HIGH_PCT = 2.0           # ... and closing within this % of the day's high (stocks closing AT upper circuit always qualify)
 
 # BUY-signal conditions (alerts send ONLY 'BUY <SYMBOL> for UC'; nothing informational)
-ALERT_MAX_PER_DAY = 2             # at most this many BUY signals a day from the live tracker (the 9:30 pick is separate)
+ALERT_MAX_PER_DAY = 4             # at most this many BUY signals a day from the live tracker (the 9:30 pick is separate) ...
+ALERT_MAX_BEFORE_10 = 2           # ... of which at most this many before ALERT_SPLIT_TIME, so the rest stay free for later movers
+ALERT_SPLIT_TIME = "10:00:00"
 ALERT_MIN_CHG = 3.0               # day gain must be within [ALERT_MIN_CHG, ALERT_MAX_CHG] % (not flat, not already extended)
 ALERT_MAX_CHG = 12.0
 ALERT_MIN_ROOM = 8.0              # at least this many % still left to the upper circuit

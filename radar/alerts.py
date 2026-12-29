@@ -3,7 +3,8 @@ once per stock, and only when ALL of these hold: sudden surge, volume burst, abo
 1) tick_alerts: stocks on the 9:25 list, checked every minute.
 2) sweep_alerts: whole market every few minutes, for new stocks that suddenly start running (not on the 9:25 list)."""
 from collections import deque
-from .config import (GATES, ALERT_SURGE_PCT, ALERT_SURGE_WINDOW_MIN, ALERT_VOL_X, ALERT_MIN_CHG, ALERT_MAX_CHG, ALERT_MIN_ROOM,
+from .util import now_ist
+from .config import (ALERT_MAX_BEFORE_10, ALERT_SPLIT_TIME, GATES, ALERT_SURGE_PCT, ALERT_SURGE_WINDOW_MIN, ALERT_VOL_X, ALERT_MIN_CHG, ALERT_MAX_CHG, ALERT_MIN_ROOM,
                      ALERT_MIN_TURNOVER_CR, ALERT_MAX_PER_DAY, SWEEP_MIN_CHG, SWEEP_RISE_PTS)
 
 
@@ -15,9 +16,30 @@ def _f(x, default=0.0):
         return default
 
 
+DETAILS = {}   # symbol -> what the stock looked like when its BUY was sent (written to alerts.csv)
+
+
+def _early():
+    return now_ist().strftime("%H:%M:%S") < ALERT_SPLIT_TIME
+
+
 def _can_send(s, fired):
-    return (f"buy:{s}" not in fired and f"pick:{s}" not in fired
-            and sum(1 for k in fired if k.startswith("buy:")) < ALERT_MAX_PER_DAY)
+    if f"buy:{s}" in fired or f"pick:{s}" in fired:
+        return False
+    total = sum(1 for k in fired if k.startswith("buy:"))
+    early = sum(1 for k in fired if k.startswith("am:"))
+    if total >= ALERT_MAX_PER_DAY:
+        return False
+    # before 10:00 at most ALERT_MAX_BEFORE_10; after 10:00 the remaining slots are free for later movers
+    return early < ALERT_MAX_BEFORE_10 if _early() else (total - early) < ALERT_MAX_PER_DAY - ALERT_MAX_BEFORE_10
+
+
+def _fire(s, fired, source, ltp, chg, band, turnover_cr, vs_atp, extra=None):
+    fired.add(f"buy:{s}")
+    if _early():
+        fired.add(f"am:{s}")
+    DETAILS[s] = dict(symbol=s, source=source, price=round(ltp, 2), chg_pct=round(chg, 2), band_pct=band,
+                      room_to_uc_pct=round(band - chg, 2), turnover_cr=round(turnover_cr, 2), ltp_vs_atp_pct=round(vs_atp, 2), **(extra or {}))
 
 
 def tick_alerts(s, r, dvx, hist, fired, mod):
@@ -34,7 +56,8 @@ def tick_alerts(s, r, dvx, hist, fired, mod):
     if (band >= 19.5 and ALERT_MIN_CHG <= chg <= ALERT_MAX_CHG and band - chg >= ALERT_MIN_ROOM
             and ret >= ALERT_SURGE_PCT and dvx is not None and _f(dvx) >= ALERT_VOL_X
             and _f(r.get("ltp_vs_atp_pct")) >= 0 and turnover_cr >= ALERT_MIN_TURNOVER_CR):
-        fired.add(f"buy:{s}")
+        _fire(s, fired, "list", ltp, chg, band, turnover_cr, _f(r.get("ltp_vs_atp_pct")),
+              {"rise_5min_pct": round(ret, 2), "vol_burst_x": round(_f(dvx), 1)})
         return [("BUY", f"BUY {s} for UC")]
     return []
 
@@ -54,6 +77,7 @@ def sweep_alerts(sn, prev, watch_set, fired):
         if r.symbol in watch_set or not _can_send(r.symbol, fired):
             continue
         if r.chg_pct - prev.get(r.symbol, r.chg_pct) >= SWEEP_RISE_PTS:       # sudden jump since the last check
-            fired.add(f"buy:{r.symbol}")
+            _fire(r.symbol, fired, "sweep", _f(r.ltp), _f(r.chg_pct), _f(r.band_pct), _f(r.turnover_cr), _f(r.ltp_vs_atp_pct),
+                  {"rise_since_last_sweep_pts": round(r.chg_pct - prev.get(r.symbol, r.chg_pct), 2)})
             out.append(("BUY", f"BUY {r.symbol} for UC"))
     return out, cur
