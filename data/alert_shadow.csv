@@ -1,0 +1,16 @@
+date,time,source,symbol,alert_price,variant,filled,fill_time,entry,pnl_pct,exit_reason,exit_time,close_pnl_pct,alert_vs_day_high_pct,low_15min_pct,high_15min_pct
+2026-12-30,11:33:29,radar sweep,NGLFINE,3322.5,now,True,11:33:29,3322.5,-2.6,stop,11:37,-2.73,-1.99,-6.58,0.78
+2026-12-30,11:33:29,radar sweep,NGLFINE,3322.5,dip_1,True,11:34,3289.28,-2.6,stop,11:37,-1.75,-1.99,-6.58,0.78
+2026-12-30,11:33:29,radar sweep,NGLFINE,3322.5,dip_1.5,True,11:34,3272.66,-2.6,stop,11:38,-1.25,-1.99,-6.58,0.78
+2026-12-30,11:33:29,radar sweep,NGLFINE,3322.5,dip_2,True,11:37,3256.05,-2.6,stop,11:39,-0.75,-1.99,-6.58,0.78
+2026-12-30,11:33:29,radar sweep,NGLFINE,3322.5,confirm,False,,3393.29,,no breakout,,,-1.99,-6.58,0.78
+2026-12-30,09:23:45,S1,NICCOPAR,75.0,now,True,09:23:45,75.0,4.9,target,09:24,-11.75,-8.54,2.8,12.0
+2026-12-30,09:23:45,S1,NICCOPAR,75.0,dip_1,False,,74.25,,not filled,,,-8.54,2.8,12.0
+2026-12-30,09:23:45,S1,NICCOPAR,75.0,dip_1.5,False,,73.88,,not filled,,,-8.54,2.8,12.0
+2026-12-30,09:23:45,S1,NICCOPAR,75.0,dip_2,False,,73.5,,not filled,,,-8.54,2.8,12.0
+2026-12-30,09:23:45,S1,NICCOPAR,75.0,confirm,True,09:26,82.08,-2.6,stop,09:32,-19.37,-8.54,2.8,12.0
+2026-12-30,09:39:05,S2,AXISCADES,1890.0,now,True,09:39:05,1890.0,-2.6,stop,09:47,-0.89,-0.21,-4.03,0.42
+2026-12-30,09:39:05,S2,AXISCADES,1890.0,dip_1,True,09:43,1871.1,-2.6,stop,09:48,0.11,-0.21,-4.03,0.42
+2026-12-30,09:39:05,S2,AXISCADES,1890.0,dip_1.5,True,09:44,1861.65,-2.6,stop,09:49,0.62,-0.21,-4.03,0.42
+2026-12-30,09:39:05,S2,AXISCADES,1890.0,dip_2,True,09:47,1852.2,-2.6,stop,10:07,1.13,-0.21,-4.03,0.42
+2026-12-30,09:39:05,S2,AXISCADES,1890.0,confirm,True,09:42,1895.79,-2.6,stop,09:47,-1.2,-0.21,-4.03,0.42

@@ -1,0 +1,2 @@
+date,time,symbol,source,alert_price,day_high,day_close,hit_uc,max_gain_after_alert_pct,max_drop_after_alert_pct,close_vs_alert_pct
+2026-12-30,11:33:29,NGLFINE,sweep,3322.5,3389.9,3235.0,False,0.78,-7.57,-2.63
