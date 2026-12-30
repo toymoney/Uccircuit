@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import numpy as np
 import pandas as pd
-from . import events, universe, features, scoring, review, alerts, scan
+from . import events, universe, features, scoring, review, alerts, scan, shadow
 from .config import *
 from .upstox import Upstox, TokenError
 from .util import now_ist, today_str, at, past, wait_until, day_dir, log, tg, tg_doc, git_sync
@@ -348,8 +348,9 @@ def _eod(up, d, date):
     al = pd.read_csv(ap) if ap.exists() else pd.DataFrame()
     buys = al[al["kind"] == "BUY"] if len(al) else al
     alerted = [t.split()[1] for t in buys["text"]] if len(buys) else []
+    every_alert = shadow.todays_alerts(d, date)            # radar pick + BUYs, S1, S1 no-BA, S2
     (d / "candles").mkdir(exist_ok=True)
-    for sym in sorted(set(big["symbol"]) | set(alerted)):
+    for sym in sorted(set(big["symbol"]) | set(alerted) | set(every_alert["symbol"])):
         if sym not in sym2key or (d / "candles" / f"{sym}_1m.csv").exists():
             continue
         try:
@@ -385,6 +386,29 @@ def _eod(up, d, date):
                 row["close_vs_alert_pct"] = round((cl / px - 1) * 100, 2)
             rows.append(row)
         save_csv(pd.DataFrame(rows), d / "alert_outcomes.csv")
+    # shadow tests: buy now vs dip-buy limits vs wait-for-breakout, for every alert of every strategy (files only)
+    srows = []
+    for a in every_alert.to_dict("records"):
+        cp = d / "candles" / f"{a['symbol']}_1m.csv"
+        if not cp.exists():
+            continue
+        try:
+            c = pd.read_csv(cp)
+            px = a["alert_price"]
+            if not px or px != px:                         # old alerts without a saved price: candle close at the alert minute
+                prior = c[c["ts"].astype(str).str[11:16] <= str(a["time"])[:5]]
+                if prior.empty:
+                    continue
+                px = float(prior["close"].iloc[-1])
+            for r in shadow.replay(c, a["time"], float(px)):
+                srows.append({**a, "alert_price": px, **r})
+        except Exception as e:
+            log(f"shadow {a['symbol']}: {e}")
+    if srows:
+        save_csv(pd.DataFrame(srows), d / "alert_shadow.csv")
+        sp = "data/alert_shadow.csv"
+        old_s = pd.read_csv(sp) if os.path.exists(sp) else pd.DataFrame()
+        pd.concat([old_s[old_s["date"] != date] if len(old_s) else old_s, pd.DataFrame(srows)], ignore_index=True).to_csv(sp, index=False)
     if fp.exists():                                       # record how today's tracked stocks did (files only, no message)
         feat = pd.read_csv(fp)
         ref_ts = at(REF_TIME)
