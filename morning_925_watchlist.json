@@ -41,12 +41,13 @@
       "variant": "S1",
       "alert_time": "2026-12-30 09:23:45",
       "post_high": 84.0,
-      "post_low": 75.0,
+      "post_low": 73.0,
       "hit_5pct_notified": true,
       "hit_uc_notified": true,
-      "stop_notified": false,
+      "stop_notified": true,
       "hit_uc_time": "09:30:01",
-      "hit_5pct_time": "09:30:01"
+      "hit_5pct_time": "09:30:01",
+      "stop_time": "10:52:20"
     },
     {
       "symbol": "RSL",
