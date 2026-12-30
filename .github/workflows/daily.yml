@@ -1,4 +1,7 @@
 name: daily (S1 + S2 + uc-radar)
+# the run's name carries its mode, so the Cloudflare watchdog can tell morning / eod / check runs apart
+# (GitHub sometimes delivers a morning cron hours late; its run is then still named 'morning')
+run-name: "daily ${{ (github.event.schedule == '18 10 * * 1-5' || github.event.schedule == '48 10 * * 1-5') && 'eod' || (github.event.inputs.mode || 'morning') }} (${{ github.event_name }})"
 # The ONLY workflow. Fully automatic, Mon-Fri. GitHub cron is UTC; IST shown beside each.
 # Three jobs run side by side, each with its own lock, so one crashing never stops the others:
 #   s1     09:17-09:30 Upstox scan -> "BUY X for UC — S1" (with bid/ask filter) and "BUY X for UC — S1 no-BA"

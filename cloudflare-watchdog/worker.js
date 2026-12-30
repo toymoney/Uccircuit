@@ -69,11 +69,17 @@ export async function check(env, now = new Date()) {
   }
 
   const created = (r) => istMin(new Date(r.created_at));
-  const morning = runs.filter((r) => created(r) < EOD_RUN_AFTER);
-  const eod = runs.filter((r) => created(r) >= EOD_RUN_AFTER);
-  // a hand-started 'check' run finishes in about a minute; it must not count as the day's morning run
-  const realMorning = morning.filter((r) => r.event === "schedule" || ACTIVE.has(r.status) ||
-    (new Date(r.updated_at) - new Date(r.run_started_at || r.created_at)) > 10 * 60000);
+  // each run is named "daily <morning|eod|check> (<event>)"; GitHub can deliver a morning cron hours late,
+  // so the name, not the time, says what a run is. Runs from before the naming fall back to the time rule.
+  const modeOf = (r) => {
+    const m = /^daily (morning|eod|check)\b/.exec(r.display_title || "");
+    return m ? m[1] : (created(r) < EOD_RUN_AFTER ? "morning" : "eod");
+  };
+  const morning = runs.filter((r) => modeOf(r) === "morning");
+  const eod = runs.filter((r) => modeOf(r) === "eod");
+  // an unnamed hand-started 'check' run finishes in about a minute; it must not count as the day's morning run
+  const realMorning = morning.filter((r) => /^daily morning/.test(r.display_title || "") || r.event === "schedule" ||
+    ACTIVE.has(r.status) || (new Date(r.updated_at) - new Date(r.run_started_at || r.created_at)) > 10 * 60000);
 
   if (inMorning) {
     if (morning.some((r) => ACTIVE.has(r.status))) return "morning run active";
