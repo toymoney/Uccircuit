@@ -40,11 +40,13 @@
       "alert_price": 75.0,
       "variant": "S1",
       "alert_time": "2026-12-30 09:23:45",
-      "post_high": 75.0,
+      "post_high": 84.0,
       "post_low": 75.0,
-      "hit_5pct_notified": false,
-      "hit_uc_notified": false,
-      "stop_notified": false
+      "hit_5pct_notified": true,
+      "hit_uc_notified": true,
+      "stop_notified": false,
+      "hit_uc_time": "09:30:01",
+      "hit_5pct_time": "09:30:01"
     },
     {
       "symbol": "RSL",
