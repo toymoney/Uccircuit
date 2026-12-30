@@ -35,11 +35,11 @@
       "alerted_today": true,
       "alert_price": 1890.0,
       "alert_time": "2026-12-30 09:39:05",
-      "post_high": 1890.0,
-      "post_low": 1890.0,
+      "post_high": 1890.2,
+      "post_low": 1813.9,
       "hit_5pct_notified": false,
       "hit_uc_notified": false,
-      "stop_notified": false
+      "stop_notified": true
     }
   ]
 }
