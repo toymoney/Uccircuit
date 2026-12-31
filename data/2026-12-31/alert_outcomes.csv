@@ -1,0 +1,3 @@
+date,time,symbol,source,alert_price,day_high,day_close,hit_uc,max_gain_after_alert_pct,max_drop_after_alert_pct,close_vs_alert_pct
+2026-12-31,10:23:44,TIRUMALCHM,sweep,105.49,112.45,104.4,False,6.6,-5.05,-1.03
+2026-12-31,11:49:21,HALDYNGL,sweep,180.99,184.7,174.25,False,0.43,-5.95,-3.72

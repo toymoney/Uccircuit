@@ -1,0 +1,11 @@
+date,time,source,symbol,alert_price,variant,filled,fill_time,entry,pnl_pct,exit_reason,exit_time,close_pnl_pct,alert_vs_day_high_pct,low_15min_pct,high_15min_pct
+2026-12-31,10:23:44,radar sweep,TIRUMALCHM,105.49,now,True,10:23:44,105.49,4.9,target,11:11,-1.03,-0.38,-0.8,2.61
+2026-12-31,10:23:44,radar sweep,TIRUMALCHM,105.49,dip_1,False,,104.44,,not filled,,,-0.38,-0.8,2.61
+2026-12-31,10:23:44,radar sweep,TIRUMALCHM,105.49,dip_1.5,False,,103.91,,not filled,,,-0.38,-0.8,2.61
+2026-12-31,10:23:44,radar sweep,TIRUMALCHM,105.49,dip_2,False,,103.38,,not filled,,,-0.38,-0.8,2.61
+2026-12-31,10:23:44,radar sweep,TIRUMALCHM,105.49,confirm,True,10:26,106.0,4.9,target,11:18,-1.51,-0.38,-0.8,2.61
+2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,now,True,11:49:21,180.99,-2.6,stop,11:50,-3.48,-2.01,-3.3,0.43
+2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,dip_1,True,11:50,179.18,-2.6,stop,12:31,-2.5,-2.01,-3.3,0.43
+2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,dip_1.5,True,11:50,178.28,-2.6,stop,12:36,-2.01,-2.01,-3.3,0.43
+2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,dip_2,True,11:50,177.37,-2.6,stop,12:37,-1.5,-2.01,-3.3,0.43
+2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,confirm,False,,184.88,,no breakout,,,-2.01,-3.3,0.43
