@@ -1,5 +1,5 @@
 // uc-watchdog: makes sure GitHub actually runs toymoney/Uccircuit's daily.yml (S1 + S2 + uc-radar).
-// Runs every 5 minutes on Cloudflare's clock (Mon-Fri 08:30-17:25 IST). Silent when all is well.
+// Runs every 5 minutes on Cloudflare's clock (Mon-Fri 08:30-17:25 IST; Cloudflare cron "*/5 3-11 * * MON-FRI" (on Cloudflare 1 = Sunday, so never write 1-5)). Silent when all is well.
 // Secrets (Cloudflare dashboard > Workers > uc-watchdog > Settings > Variables and Secrets):
 //   GH_TOKEN            GitHub fine-grained token, repo toymoney/Uccircuit only, permission "Actions: Read and write"
 //   TELEGRAM_BOT_TOKEN  same bot as the scanners
