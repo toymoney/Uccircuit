@@ -35,9 +35,9 @@
       "alerted_today": true,
       "alert_price": 136.26,
       "alert_time": "2027-01-01 09:28:18",
-      "post_high": 136.26,
-      "post_low": 136.26,
-      "hit_5pct_notified": false,
+      "post_high": 143.63,
+      "post_low": 136.16,
+      "hit_5pct_notified": true,
       "hit_uc_notified": false,
       "stop_notified": false
     }
