@@ -40,11 +40,12 @@
       "alert_price": 135.38,
       "variant": "S1",
       "alert_time": "2027-01-01 09:27:54",
-      "post_high": 135.38,
+      "post_high": 142.18,
       "post_low": 135.38,
-      "hit_5pct_notified": false,
+      "hit_5pct_notified": true,
       "hit_uc_notified": false,
-      "stop_notified": false
+      "stop_notified": false,
+      "hit_5pct_time": "10:22:22"
     },
     {
       "symbol": "WAAREERTL",
