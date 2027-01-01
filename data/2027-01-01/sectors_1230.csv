@@ -1,0 +1,23 @@
+sector,n,pct_up,median_chg,turnover_cr,rank
+Diversified,1,100.0,1.34,8.607,1
+Utilities,4,100.0,0.715,35.842,2
+Fast Moving Consumer Goods,43,67.4,0.69,4993.4980000000005,3
+Chemicals,44,61.4,0.355,616.985,4
+Telecommunication,12,66.7,0.255,381.749,5
+Financial Services,117,60.7,0.25,5786.65,6
+Automobile and Auto Components,48,54.2,0.235,3483.9849999999997,7
+Information Technology,40,52.5,0.225,1192.15,8
+Construction Materials,12,58.3,0.21,237.151,9
+Consumer Durables,40,52.5,0.135,985.614,10
+Construction,23,56.5,0.07,388.652,11
+Textiles,12,50.0,0.04500000000000001,99.894,12
+Forest Materials,1,100.0,0.01,1.69,13
+Power,23,47.8,-0.02,502.878,14
+Realty,17,47.1,-0.2,286.813,15
+Capital Goods,120,42.5,-0.275,3782.208,16
+Healthcare,67,44.8,-0.29,1447.012,17
+Consumer Services,43,39.5,-0.36,2974.607,18
+Metals & Mining,27,29.6,-0.36,840.486,18
+Media Entertainment & Publication,8,25.0,-0.37,109.484,20
+Oil Gas & Consumable Fuels,19,26.3,-0.6,977.147,21
+Services,24,37.5,-0.745,823.904,22
