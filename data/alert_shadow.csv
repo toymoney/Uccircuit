@@ -24,3 +24,28 @@ date,time,source,symbol,alert_price,variant,filled,fill_time,entry,pnl_pct,exit_
 2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,dip_1.5,True,11:50,178.28,-2.6,stop,12:36,-2.01,-2.01,-3.3,0.43
 2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,dip_2,True,11:50,177.37,-2.6,stop,12:37,-1.5,-2.01,-3.3,0.43
 2026-12-31,11:49:21,radar sweep,HALDYNGL,180.99,confirm,False,,184.88,,no breakout,,,-2.01,-3.3,0.43
+2027-01-01,09:53:00,radar sweep,WAAREERTL,582.15,now,True,09:53:00,582.15,4.9,target,10:08,2.67,-1.01,0.52,5.02
+2027-01-01,09:53:00,radar sweep,WAAREERTL,582.15,dip_1,False,,576.33,,not filled,,,-1.01,0.52,5.02
+2027-01-01,09:53:00,radar sweep,WAAREERTL,582.15,dip_1.5,False,,573.42,,not filled,,,-1.01,0.52,5.02
+2027-01-01,09:53:00,radar sweep,WAAREERTL,582.15,dip_2,False,,570.51,,not filled,,,-1.01,0.52,5.02
+2027-01-01,09:53:00,radar sweep,WAAREERTL,582.15,confirm,True,09:56,588.69,4.9,target,10:18,1.53,-1.01,0.52,5.02
+2027-01-01,10:23:38,radar sweep,KPEL,150.2,now,True,10:23:38,150.2,-2.6,stop,11:58,-3.1,-0.6,-0.67,3.46
+2027-01-01,10:23:38,radar sweep,KPEL,150.2,dip_1,False,,148.7,,not filled,,,-0.6,-0.67,3.46
+2027-01-01,10:23:38,radar sweep,KPEL,150.2,dip_1.5,False,,147.95,,not filled,,,-0.6,-0.67,3.46
+2027-01-01,10:23:38,radar sweep,KPEL,150.2,dip_2,False,,147.2,,not filled,,,-0.6,-0.67,3.46
+2027-01-01,10:23:38,radar sweep,KPEL,150.2,confirm,True,10:26,151.25,-2.6,stop,11:50,-3.77,-0.6,-0.67,3.46
+2027-01-01,10:45:06,radar sweep,STARCEMENT,157.43,now,True,10:45:06,157.43,4.9,target,11:36,3.11,-1.91,-0.91,4.64
+2027-01-01,10:45:06,radar sweep,STARCEMENT,157.43,dip_1,False,,155.86,,not filled,,,-1.91,-0.91,4.64
+2027-01-01,10:45:06,radar sweep,STARCEMENT,157.43,dip_1.5,False,,155.07,,not filled,,,-1.91,-0.91,4.64
+2027-01-01,10:45:06,radar sweep,STARCEMENT,157.43,dip_2,False,,154.28,,not filled,,,-1.91,-0.91,4.64
+2027-01-01,10:45:06,radar sweep,STARCEMENT,157.43,confirm,True,10:52,160.65,4.9,target,13:50,1.04,-1.91,-0.91,4.64
+2027-01-01,09:27:54,S1,BAJEL,135.38,now,True,09:27:54,135.38,4.9,target,10:19,4.05,-0.2,-0.06,2.57
+2027-01-01,09:27:54,S1,BAJEL,135.38,dip_1,False,,134.03,,not filled,,,-0.2,-0.06,2.57
+2027-01-01,09:27:54,S1,BAJEL,135.38,dip_1.5,False,,133.35,,not filled,,,-0.2,-0.06,2.57
+2027-01-01,09:27:54,S1,BAJEL,135.38,dip_2,False,,132.67,,not filled,,,-0.2,-0.06,2.57
+2027-01-01,09:27:54,S1,BAJEL,135.38,confirm,True,09:30,135.79,4.9,target,10:19,3.74,-0.2,-0.06,2.57
+2027-01-01,09:28:18,S2,BAJEL,136.26,now,True,09:28:18,136.26,4.9,target,10:27,3.38,-0.35,-0.7,1.91
+2027-01-01,09:28:18,S2,BAJEL,136.26,dip_1,False,,134.9,,not filled,,,-0.35,-0.7,1.91
+2027-01-01,09:28:18,S2,BAJEL,136.26,dip_1.5,False,,134.22,,not filled,,,-0.35,-0.7,1.91
+2027-01-01,09:28:18,S2,BAJEL,136.26,dip_2,False,,133.53,,not filled,,,-0.35,-0.7,1.91
+2027-01-01,09:28:18,S2,BAJEL,136.26,confirm,True,09:31,136.88,4.9,target,10:39,2.91,-0.35,-0.7,1.91

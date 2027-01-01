@@ -1,0 +1,4 @@
+date,time,symbol,source,alert_price,day_high,day_close,hit_uc,max_gain_after_alert_pct,max_drop_after_alert_pct,close_vs_alert_pct
+2027-01-01,09:53:00,WAAREERTL,sweep,582.15,635.0,608.55,False,9.08,-0.51,4.53
+2027-01-01,10:23:38,KPEL,sweep,150.2,155.39,145.7,False,3.46,-4.02,-3.0
+2027-01-01,10:45:06,STARCEMENT,sweep,157.43,169.54,160.89,False,7.69,-0.91,2.2
